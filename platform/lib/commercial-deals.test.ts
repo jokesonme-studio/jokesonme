@@ -1,6 +1,6 @@
-// 最後更新：2026-11-28 22:30
+// 最後更新：2026-12-06
 // 誰幫忙的：Claude Code（Claude Opus 5.5）
-// 修改摘要：改對應精簡版 past-quotes.md 的 11 筆：總數 11、各組 2／8／1（Hahow 未成交移到已報價未合作）、id 不重複、必填欄位、group 合法、報價原則 6 條與參考價位 7 條、一行簡述與原文一字不差。
+// 修改摘要：新增進行中 NOKE 那一筆的原文斷言（date／title／detail／amount／result 一字不差，含 2/13 改期、售票制、改報四人 $80,000／六人 $100,000 未稅、等回覆。）；其他既有斷言不變。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -59,6 +59,27 @@ test("已報價未合作的一行簡述與來源檔一字不差、順序相同",
 
 test("已成交照來源檔順序", () => {
   assert.deepEqual(dealsInGroup("closed").map((d) => d.id), ["shenlaiye-2026-05", "anymind-2026-08"]);
+});
+
+test("進行中 NOKE 與來源檔原文一字不差", () => {
+  const ongoing = dealsInGroup("ongoing");
+  assert.equal(ongoing.length, 1);
+  const d = ongoing[0];
+  assert.equal(d.id, "noke-2026-11");
+  assert.equal(d.date, "2026/11–12");
+  assert.equal(d.title, "NOKE《2027 鬧春有樂市》");
+  assert.equal(d.detail, "喜劇拼盤秀一小時");
+  assert.equal(
+    d.amount,
+    "原報過年價四人 $100,000／六人 $130,000／八人 $150,000 未稅；12/3 對方改期至 2/13（六）15:00–16:00、改售票制（$299／人，預計 150 位）；12/6 回覆改報四人 $80,000／六人 $100,000 未稅（支薪好友撞期，最多 6 人；售票主體為 NOKE，成員協助宣傳）",
+  );
+  assert.equal(d.result, "等回覆。");
+  assert.equal(d.people, undefined);
+  assert.equal(d.note, undefined);
+  assert.equal(
+    `${d.date} ${d.title}${d.detail}：${d.amount}，${d.result}`,
+    "2026/11–12 NOKE《2027 鬧春有樂市》喜劇拼盤秀一小時：原報過年價四人 $100,000／六人 $130,000／八人 $150,000 未稅；12/3 對方改期至 2/13（六）15:00–16:00、改售票制（$299／人，預計 150 位）；12/6 回覆改報四人 $80,000／六人 $100,000 未稅（支薪好友撞期，最多 6 人；售票主體為 NOKE，成員協助宣傳），等回覆。",
+  );
 });
 
 test("不含銀行帳號或統編", () => {
