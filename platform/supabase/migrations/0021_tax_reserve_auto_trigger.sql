@@ -24,6 +24,11 @@
 --      直接寫入本身就違反唯一索引時（例如在已有預留的分組年度再塞一筆自動預留），那個語句照常失敗，不會被 trigger 吞掉。
 --   N1 拿掉 pg_trigger_depth() > 1：遞迴已由上一點擋住；保留它只會讓「從別的 trigger 寫 transactions」悄悄不重算。
 --
+--   【第二次審查後修正（pr25-rereview：S-1、S-3）】
+--   S-1 正式庫套用步驟改成「先改兩筆周邊成本分類，再跑 check 列清單」，補上直接 SQL 改分類要帶 actor、
+--      最後檢查不是 0 時的處理；與 proposal.md、tasks.md 統一（見【套用與維運注意】）。
+--   S-3 簽章比對的字界由 \m 改成只看 ASCII 的 (^|[^A-Za-z0-9_])，不受 ctype／lc_messages 翻譯影響（見下面說明）。
+--
 --   「在哪個函式裡」怎麼判斷：用 GET DIAGNOSTICS … PG_CONTEXT 取得目前的呼叫堆疊，比對函式簽章。
 --      堆疊跟著函式呼叫走，函式結束、巢狀呼叫結束、例外回滾後自然就不在堆疊上，不需要還原任何狀態。
 --      沒採用審查建議的 `alter function … set app.tax_reserve_deferred = 'on'`：本機實測 PostgreSQL 15 以後
@@ -32,6 +37,9 @@
 --      另外 create or replace function 會清掉函式的 SET 子句，日後有人改寫這些函式時旗標會悄悄消失；比對簽章沒有這個問題。
 --      只比對簽章本身（例如 finance_oen_approve(jsonb,text)），不比對前後的 "PL/pgSQL function … line …" 字樣，
 --      因為那些字會隨 lc_messages 翻譯。簽章若改了（加參數、改名），要回來改下面的 c_deferred，測試會抓到。
+--      簽章前面的字界用 (^|[^A-Za-z0-9_])，只看 ASCII，不用 \m（第二次審查 S-3）：\m 的「字元類字元」跟著資料庫 ctype 走，
+--      en_US.UTF-8／C.UTF-8／ICU 下中日文字元也算，若某個翻譯把「函數」直接接在簽章前面（中間沒有空白），\m 就不成立、
+--      比對不到，延後或防遞迴會悄悄失效。ASCII 字界不受語系影響；`.` 不在集合內，帶 schema 的 public.finance_… 仍比得到。
 --      已知限制：堆疊文字也含外層 SQL 語句原文；若有人在 DO 區塊的語句原文裡刻意寫出上述簽章字串，該語句會被當成延後而不重算
 --      （與手動 set session_replication_role 一樣屬於刻意繞過，不是安全邊界）。
 --
@@ -64,8 +72,15 @@
 --      alter table … disable trigger。這類匯入完要手動重算（見下一點）。
 --   S2 手動重算：在交易裡先 `set local app.actor = '<維運 actor，例如 migration 或 user:…>'`，再逐專案
 --      `select finance_sync_tax_reserve('<show_id>')`；沒設 actor 時 audit_row 會丟 missing actor。
---      套用前先對正式庫跑完整 scripts/check-tax-reserves.mts 列出「所有」需調整專案（不只 8 個），套用後在同一個維運窗口
---      逐一重算，再跑一次確認 0 個不一致；否則沒被手動重算的專案會在之後某次無關的寫入時被自動校正，稽核記在那位操作者名下。
+--   正式庫套用步驟（與 openspec/changes/tax-reserve-auto-trigger 的 proposal.md、tasks.md 4.2–4.5 相同；第二次審查 S-1）：
+--     1. 套用前：先把兩筆周邊成本從「周邊商品」改成支出（直接 SQL 要在交易內先 `set local app.actor = '<維運 actor>'`，
+--        否則 audit_row 會丟 missing actor；或用平台畫面 = finance_save_transaction）。改完後立刻對正式庫跑完整的
+--        scripts/check-tax-reserves.mts，列出「所有」需調整的專案（不只先前的 8 個）並留存清單；改分類造成的預留差異會在清單上。
+--     2. 離峰套用 npm run db:migrate（見下面 N2）。
+--     3. 同一個維運窗口：交易內 `set local app.actor = 'migration'`（或明確維運 actor），依 show_id 排序對清單上的專案
+--        逐一 finance_sync_tax_reserve 後 commit。
+--     4. 再跑一次 check-tax-reserves.mts，確認 0 個需要調整；若不是 0，對新列出的專案重跑第 3 步並調查原因，直到為 0。
+--     不在套用後立刻重算的專案，會在之後某次無關的寫入時被自動校正，稽核記在那位操作者名下。這支 migration 不改任何資料。
 --   N2 鎖：drop／create trigger 會短暫對 transactions 取 ACCESS EXCLUSIVE／SHARE ROW EXCLUSIVE。npm run db:migrate 是
 --      psql -1（整支一個交易，drop 與 create 之間沒有空窗）；下面用 set_config(…, true)（等同 set local）設 lock_timeout = 5s，
 --      只在這支 migration 的交易內有效、不影響後續 migration；拿不到鎖就整支回滾，稍後重跑即可。建議離峰套用。
@@ -78,9 +93,9 @@ create or replace function transactions_sync_tax_reserve() returns trigger
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   -- 呼叫堆疊裡有 finance_sync_tax_reserve：是它自己在寫預留列，不遞迴（S1）
-  c_syncing  constant text := '\mfinance_sync_tax_reserve\(uuid\)';
+  c_syncing  constant text := '(^|[^A-Za-z0-9_])finance_sync_tax_reserve\(uuid\)';
   -- 呼叫堆疊裡有這些 finance_* 函式：它們最後會依 show_id 排序自己重算，這裡延後（M1）
-  c_deferred constant text := '\m(finance_oen_approve\(jsonb,text\)|finance_import_transactions\(jsonb\)|finance_save_transaction\(uuid,uuid,jsonb\)|finance_delete_transaction\(uuid,text\)|finance_set_show_participants\(uuid,text\[\],boolean\))';
+  c_deferred constant text := '(^|[^A-Za-z0-9_])(finance_oen_approve\(jsonb,text\)|finance_import_transactions\(jsonb\)|finance_save_transaction\(uuid,uuid,jsonb\)|finance_delete_transaction\(uuid,text\)|finance_set_show_participants\(uuid,text\[\],boolean\))';
   v_ctx   text;
   v_shows uuid[];
   v_show  uuid;

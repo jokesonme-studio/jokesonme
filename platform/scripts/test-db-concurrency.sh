@@ -7,7 +7,15 @@
 #   並且在「延後清單拿掉」（= 修正前每個語句結束就取鎖）時兩種情況都會被 PostgreSQL 判定死鎖，證明測試有反向驗證力。
 # 交錯方式是確定性的，不靠計時：測試專用的 AFTER INSERT 語句 trigger zz_conc_pause（名稱排序在 0021 的 trigger 之後）
 # 讓 application_name 為 conc_pause_* 的連線在交易中第一次寫入 transactions 後，停在控制連線握著的 advisory lock（閘門）上；
-# 腳本輪詢 pg_stat_activity 確認每條連線都已在等鎖，才打開閘門。
+# 腳本確認每條連線都到了預期的位置，才打開閘門：
+#   oen 情境：A、B 都在第一筆寫入後停在閘門，輪詢 pg_stat_activity 等到兩邊都是 wait_event_type = 'Lock'。
+#   import 情境（只有 A 停在閘門；B 的 application_name 不是 conc_pause_*，不會停），兩種模式分開判斷：
+#     預期 ok（修正後）：開閘前輪詢 $TMP/conc_B.rc，要求它出現且為 0 —— B 在 A 停住期間已經成功做完，
+#       這就是要證明的性質（A 停在閘門時沒握任何專案鎖）。B 晚開始或還沒連上都不會讓閘門提早打開。
+#     預期 deadlock（修正前）：等到 B 在 pg_stat_activity 上是 wait_event_type = 'Lock'（卡在 A 握著的乙）才開閘。
+#   等待都有 15 秒上限，逾時印出兩邊的 log 並判失敗。
+# 第二次審查（pr25-rereview S-2）後修正：import 情境原本用「B 不存在或在等鎖」，B 還沒連上就成立、閘門提早打開，
+#   改成上面兩種模式分開判斷；unfixed 變體的 c_deferred 改用 0021 現行的 ASCII 字界寫法（S-3）。
 # 只動本機拋棄式資料庫 jokesonme_concurrency，結束（含失敗、Ctrl-C）一定終止殘留連線並刪庫；不碰 Supabase。
 # 用法：bash scripts/test-db-concurrency.sh [連跑次數，預設 1]
 set -euo pipefail
@@ -52,7 +60,7 @@ create trigger zz_conc_pause after insert on transactions for each statement exe
 SQL
 
 MIG=supabase/migrations/0021_tax_reserve_auto_trigger.sql
-sed -E "s/^(  c_deferred constant text := ).*;$/\1'\\\\m__deferred_disabled__\\\\(\\\\)';/" "$MIG" > "$TMP/unfixed.sql"
+sed -E "s/^(  c_deferred constant text := ).*;$/\1'(^|[^A-Za-z0-9_])__deferred_disabled__\\\\(\\\\)';/" "$MIG" > "$TMP/unfixed.sql"
 grep -q '__deferred_disabled__' "$TMP/unfixed.sql" || { echo "unfixed 變體沒有改到 c_deferred"; exit 1; }
 use_fixed()   { psql -X -q -v ON_ERROR_STOP=1 -1 -d "$DB" -f "$MIG" >/dev/null 2>&1; }
 use_unfixed() { psql -X -q -v ON_ERROR_STOP=1 -1 -d "$DB" -f "$TMP/unfixed.sql" >/dev/null 2>&1; }
@@ -83,7 +91,19 @@ wait_until() {
   echo "等待逾時：$sql（期望 $want，實際 $(q -c "$sql")）"; return 1
 }
 waiting_on_lock() { echo "select count(*) from pg_stat_activity where datname = '$DB' and application_name = '$1' and wait_event_type = 'Lock'"; }
-gone_or_waiting() { echo "select count(*) = 0 or bool_or(wait_event_type = 'Lock') from pg_stat_activity where datname = '$DB' and application_name = '$1'"; }
+# 等到背景連線 $1 結束且結束碼為 $2（輪詢 $TMP/<name>.rc，最多 15 秒）；結束碼不同或逾時回傳失敗（log 由呼叫端印）
+wait_rc() {
+  local name=$1 want=$2 i rc
+  for i in $(seq 1 150); do
+    if [[ -s "$TMP/$name.rc" ]]; then
+      rc=$(cat "$TMP/$name.rc")
+      [[ "$rc" == "$want" ]] && return 0
+      echo "   !!  $name 結束碼 $rc（期望 $want）"; return 1
+    fi
+    sleep 0.1
+  done
+  echo "   !!  等待 $name 結束逾時（期望結束碼 $want）"; return 1
+}
 
 # 背景跑一條連線：$1 application_name，$2 SQL；結束碼寫進 $TMP/<name>.rc
 session() {
@@ -170,10 +190,21 @@ scenario_import() {
   wait_until "$(waiting_on_lock conc_pause_A)" 1
   session conc_B "select finance_import_transactions('[{\"show_id\":\"$X\",\"category\":\"演出票房\",\"amount\":200,\"date\":\"2026-11-03\",\"oen_key\":\"oen:CONC-B1-$k:income\"},
                                                       {\"show_id\":\"$Y\",\"category\":\"演出票房\",\"amount\":300,\"date\":\"2026-11-03\",\"oen_key\":\"oen:CONC-B2-$k:income\"}]'::jsonb)"
-  # 修正後 B 不會被擋（A 停住時沒握任何專案的鎖），會直接做完；修正前 B 會卡在 A 握著的乙
-  wait_until "$(gone_or_waiting conc_B)" t
+  # 修正後 B 不會被擋（A 停住時沒握任何專案的鎖）：開閘前要求 B 已經成功做完（rc 檔存在且為 0）。
+  # 修正前 B 會卡在 A 握著的乙：等到 B 真的在等鎖才開閘。兩種模式分開判斷，不用「不存在或在等鎖」。
+  local gate_ok=0
+  if [[ $expect == ok ]]; then
+    wait_rc conc_B 0 || gate_ok=1
+  else
+    wait_until "$(waiting_on_lock conc_B)" 1 || gate_ok=1
+  fi
   gate_open
   wait
+  if [[ $gate_ok != 0 ]]; then
+    echo "   !!  import 部分略過：開閘前 B 沒有到達預期狀態（預期 $expect）"
+    sed 's/^/      A| /' "$TMP/conc_pause_A.log"; sed 's/^/      B| /' "$TMP/conc_B.log"
+    return 1
+  fi
   judge "import 部分略過" "$expect"
 }
 

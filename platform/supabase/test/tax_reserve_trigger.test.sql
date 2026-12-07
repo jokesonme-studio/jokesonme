@@ -11,6 +11,9 @@
 --   - 13. finance_import_transactions 部分略過：重算只在最後各一次、依 show_id 排序。
 --   - 14. 0 列語句、INSERT … ON CONFLICT DO UPDATE、從別的 trigger 寫 transactions（拿掉 pg_trigger_depth 保護後會重算）、
 --     finance_* 丟例外後同一交易的直接寫入仍會重算。
+--   第二次審查後（pr25-rereview S-3）新增：
+--   - 15a. 0021 的簽章樣式在中日文緊接簽章、帶 schema 前綴時比得到，前接英數底線時比不到（不需語系）。
+--   - 15b. 切到已安裝的非英文 lc_messages 後，直接 INSERT 與 finance_save_transaction 各只重算 1 次（沒安裝就略過）。
 -- 重算次數用 pg_stat_xact_user_functions 計（本交易內 finance_sync_tax_reserve 被呼叫幾次），需要 track_functions（superuser）。
 -- 反向驗證：scripts/test-db-reverse.sh（拿掉 trigger、拿掉延後清單時這支測試必須失敗）。
 \set ON_ERROR_STOP on
@@ -676,6 +679,75 @@ begin
   end if;
 end $$;
 commit;
+
+-- 15. 簽章比對的字界（第二次審查 S-3）：0021 用只看 ASCII 的 (^|[^A-Za-z0-9_])，不用跟著 ctype 走的 \m。
+--   15a. 直接拿 0021 的兩個樣式比對假的堆疊文字：中日文緊接在簽章前（翻譯沒有空白）、帶 schema 前綴都要比得到；
+--        前面接英數或底線（別的函式名稱）不能比到。不需要任何語系，一定會跑。
+do $$
+declare
+  v_src text := (select prosrc from pg_proc where proname = 'transactions_sync_tax_reserve');
+  c_syncing  text := (regexp_match(v_src, 'c_syncing\s+constant text := ''([^'']*)'''))[1];
+  c_deferred text := (regexp_match(v_src, 'c_deferred\s+constant text := ''([^'']*)'''))[1];
+begin
+  if c_syncing is null or c_deferred is null then raise exception 'FAIL: 0021 找不到 c_syncing／c_deferred 常數'; end if;
+  if strpos(c_syncing, '\m') > 0 or strpos(c_deferred, '\m') > 0 then raise exception 'FAIL: 簽章字界不該再用 \m（跟著 ctype，非英文翻譯下會比不到）'; end if;
+  if not ('PL/pgSQL 函數finance_sync_tax_reserve(uuid) 第 12 行' ~ c_syncing) then raise exception 'FAIL: 中文緊接簽章時 c_syncing 應比得到'; end if;
+  if not ('PL/pgSQL関数finance_oen_approve(jsonb,text)の12行目' ~ c_deferred) then raise exception 'FAIL: 日文緊接簽章時 c_deferred 應比得到'; end if;
+  if not ('PL/pgSQL function public.finance_save_transaction(uuid,uuid,jsonb) line 3' ~ c_deferred) then raise exception 'FAIL: 帶 schema 的簽章應比得到'; end if;
+  if not ('finance_sync_tax_reserve(uuid) line 1' ~ c_syncing) then raise exception 'FAIL: 字串開頭的簽章應比得到'; end if;
+  if 'function my_finance_sync_tax_reserve(uuid) line 1' ~ c_syncing or 'function xfinance_import_transactions(jsonb) line 1' ~ c_deferred
+     or 'function 2finance_delete_transaction(uuid,text) line 1' ~ c_deferred then
+    raise exception 'FAIL: 簽章前接英數或底線（別的函式）不該比到';
+  end if;
+end $$;
+
+--   15b. 切到一個已安裝的非英文 lc_messages（測試以 superuser 跑），再驗證直接 INSERT 與 finance_save_transaction 的重算次數；
+--        都沒安裝就略過（只印 NOTICE，不算失敗）。set_config(…, true) 只在這個 DO 的交易內有效。
+begin;
+set local app.actor = 'migration';
+insert into shows (id, name, type) values ('00000000-0000-0000-0000-0000000000ed', '觸發測試：非英文語系', 'special');
+commit;
+do $$
+declare
+  ed constant uuid := '00000000-0000-0000-0000-0000000000ed';
+  v_loc text;
+  v_used text;
+  v_ctx text;
+  n0 bigint;
+begin
+  foreach v_loc in array array['zh_TW.UTF-8', 'zh_TW.utf8', 'zh_CN.UTF-8', 'zh_CN.utf8', 'ja_JP.UTF-8', 'ja_JP.utf8',
+                               'ko_KR.UTF-8', 'ko_KR.utf8', 'de_DE.UTF-8', 'de_DE.utf8', 'fr_FR.UTF-8', 'fr_FR.utf8'] loop
+    begin
+      perform set_config('lc_messages', v_loc, true);
+      v_used := v_loc;
+      exit;
+    exception when invalid_parameter_value then
+      null;  -- 這個語系沒安裝，試下一個
+    end;
+  end loop;
+  if v_used is null then
+    raise notice '15b. 略過：沒有安裝可用的非英文語系（lc_messages）';
+    return;
+  end if;
+  get diagnostics v_ctx = pg_context;
+  raise notice '15b. lc_messages = %；堆疊文字：%', v_used, v_ctx;
+
+  perform set_config('app.actor', 'user:U_trigger', true);
+  n0 := pg_temp.sync_calls();
+  insert into transactions (show_id, category, amount, date) values (ed, '演出票房', 10000, '2026-11-01');
+  if pg_temp.sync_calls() - n0 <> 1 then raise exception 'FAIL: lc_messages=% 下一筆直接 INSERT 應重算 1 次，實際 %', v_used, pg_temp.sync_calls() - n0; end if;
+  if (select count(*) from transactions where show_id = ed and auto_generated and deleted_at is null) <> 1
+     or (select amount from transactions where show_id = ed and auto_generated and deleted_at is null) <> -300 then
+    raise exception 'FAIL: lc_messages=% 下直接 INSERT 後應有一筆 -300 預留', v_used;
+  end if;
+  n0 := pg_temp.sync_calls();
+  perform finance_save_transaction(null, ed, '{"category":"演出票房","notes":"票","amount":5000,"excluded_members":[],"date":"2026-11-02"}'::jsonb);
+  if pg_temp.sync_calls() - n0 <> 1 then raise exception 'FAIL: lc_messages=% 下 finance_save_transaction 應只重算 1 次（延後），實際 %', v_used, pg_temp.sync_calls() - n0; end if;
+  if (select count(*) from transactions where show_id = ed and auto_generated and deleted_at is null) <> 1
+     or (select amount from transactions where show_id = ed and auto_generated and deleted_at is null) <> -450 then
+    raise exception 'FAIL: lc_messages=% 下 finance_save_transaction 後應只有一筆 -450 預留', v_used;
+  end if;
+end $$;
 
 -- 11. 與獨立算式核對（另寫一次規則，不呼叫 finance_sync_tax_reserve）：全庫每個專案、分組、年度的有效預留都對得上
 do $$

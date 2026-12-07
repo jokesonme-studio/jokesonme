@@ -6,6 +6,7 @@
 #   no-deferred   延後清單（c_deferred）改成永遠不成立   → 10.／12.／13. 的重算次數、稽核、取鎖順序失敗
 #   no-syncing    「finance_sync_tax_reserve 正在寫」偵測拿掉 → 1. 起失敗（重算自己寫的預留又觸發重算：次數加倍、跨年時預留消失）
 #   old-0021      6411b0e 的舊版 0021                     → 6.／10.／12.／13. 失敗
+# 第二次審查（pr25-rereview S-3）後：no-deferred／no-syncing 的替換字串改用 0021 現行的 ASCII 字界寫法 (^|[^A-Za-z0-9_])。
 # 每種情況把 ON_ERROR_STOP 關掉跑完整支測試，列出所有 FAIL，檢查預期的那幾項都有出現。
 # 只動本機名為 jokesonme_reverse 的資料庫，結束（含失敗）一定刪掉；不碰 Supabase。
 set -euo pipefail
@@ -44,8 +45,8 @@ run_case() {
 }
 
 echo "drop trigger transactions_sync_tax_reserve_ins on transactions; drop trigger transactions_sync_tax_reserve_upd on transactions; drop trigger transactions_sync_tax_reserve_del on transactions;" > "$TMP/no-trigger.sql"
-sed -E "s/^(  c_deferred constant text := ).*;$/\1'\\\\m__deferred_disabled__\\\\(\\\\)';/" "$MIG" > "$TMP/no-deferred.sql"
-sed -E "s/^(  c_syncing  constant text := ).*;$/\1'\\\\m__syncing_disabled__\\\\(\\\\)';/" "$MIG" > "$TMP/no-syncing.sql"
+sed -E "s/^(  c_deferred constant text := ).*;$/\1'(^|[^A-Za-z0-9_])__deferred_disabled__\\\\(\\\\)';/" "$MIG" > "$TMP/no-deferred.sql"
+sed -E "s/^(  c_syncing  constant text := ).*;$/\1'(^|[^A-Za-z0-9_])__syncing_disabled__\\\\(\\\\)';/" "$MIG" > "$TMP/no-syncing.sql"
 # 確認 sed 真的改到（避免檔案格式改了、反向驗證悄悄變成沒拿掉任何東西）
 grep -q '__deferred_disabled__' "$TMP/no-deferred.sql" || { echo "no-deferred 變體沒有改到 c_deferred"; exit 1; }
 grep -q '__syncing_disabled__' "$TMP/no-syncing.sql" || { echo "no-syncing 變體沒有改到 c_syncing"; exit 1; }

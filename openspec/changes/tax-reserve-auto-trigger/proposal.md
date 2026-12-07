@@ -26,17 +26,24 @@
 
 ## 正式庫套用步驟（Jesse）
 
-1. 套用前：用正式庫的唯讀連線跑完整的 `scripts/check-tax-reserves.mts`，列出**所有**需要調整的專案（不只先前發現的 8 個），把清單留存。
-2. 離峰套用 `npm run db:migrate`（psql -1，整支 0021 在同一個交易裡，drop 與 create trigger 之間沒有空窗）。0021 會自己設 `lock_timeout = 5s`，只在這支 migration 的交易內有效；拿不到鎖會整支回滾，稍後重跑即可。
-3. 套用後立刻在同一個維運窗口重算第 1 步列出的專案：
+1. 套用前：先把兩筆周邊成本從「周邊商品」改成支出。用平台畫面（finance_save_transaction）改，或直接 SQL：
    ```sql
    begin;
    set local app.actor = 'migration';   -- 或明確的維運 actor；沒設的話 audit_row 會丟 missing actor
-   select finance_sync_tax_reserve(id) from shows where id in (…第 1 步的專案…) order by id;
+   update transactions set category = '<支出分類>' where id in (…兩筆周邊成本…);
+   commit;
+   ```
+   改完後立刻對正式庫跑完整的 `scripts/check-tax-reserves.mts`，列出**所有**需要調整的專案（不只先前發現的 8 個），把清單留存。這時 trigger 還不存在，改分類造成的預留差異會出現在這份清單上。
+2. 離峰套用 `npm run db:migrate`（psql -1，整支 0021 在同一個交易裡，drop 與 create trigger 之間沒有空窗）。0021 會自己設 `lock_timeout = 5s`，只在這支 migration 的交易內有效；拿不到鎖會整支回滾，稍後重跑即可。
+3. 套用後同一個維運窗口，依 show_id 排序重算第 1 步清單上的專案：
+   ```sql
+   begin;
+   set local app.actor = 'migration';   -- 或明確的維運 actor；沒設的話 audit_row 會丟 missing actor
+   select finance_sync_tax_reserve(id) from shows where id in (…第 1 步清單上的專案…) order by id;
    commit;
    ```
    不在套用後立刻重算的話，那些專案會在之後某次無關的寫入時被自動校正，稽核會記在那位無關的操作者名下。
-4. 再跑一次 `scripts/check-tax-reserves.mts`，確認 0 個專案需要調整。
+4. 再跑一次 `scripts/check-tax-reserves.mts`，確認 0 個專案需要調整。**若不是 0，對新列出的專案重跑第 3 步並調查原因**，直到為 0。
 
 已套過舊版 0021 的開發庫：`db:migrate` 會因 `_migrations` 已有紀錄而略過，要手動 `psql -1 -f platform/supabase/migrations/0021_tax_reserve_auto_trigger.sql`（可重跑，不動資料）。
 
