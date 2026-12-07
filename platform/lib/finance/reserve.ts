@@ -2,6 +2,7 @@
 // 舊系統每次都整批刪掉重建；這裡只改有變的列，結果相同但操作紀錄乾淨。
 // 比對的單位是「排除成員 × 年度」（0019）：同一分組不同年度是不同的預留。
 // 正式路徑已改由資料庫函式 finance_sync_tax_reserve（0013 建立、0019 改成依年度分開）在同一交易內處理；
+// 0021 起 transactions 上另有 statement-level trigger，直接 SQL 寫入也會自動重算；
 // 這份 TypeScript 版本留給 scripts/check-tax-reserves.mts 核對資料庫結果用，兩邊規則必須一致。
 import { reserveGroupKey, type ReserveGroup } from "./calc.ts";
 

@@ -6,6 +6,7 @@
 // 2026-11 審查後的調整（_review/claude_review.md）：年度邊界、最大餘數法、基金提撥取整、退款。
 // 資料庫端的 finance_sync_tax_reserve（0013_finance_rules.sql 建立、0019_tax_reserve_per_year.sql 改成依年度分開）必須與 taxReservesForShow 算出同樣結果
 // （scripts/check-tax-reserves.mts 用來核對）。
+// 0021_tax_reserve_auto_trigger.sql 起，任何對 transactions 的寫入都會由資料庫 trigger 自動對受影響的專案呼叫 finance_sync_tax_reserve，不必經過 finance_* 函式。
 
 export const MEMBERS = ["傑哥", "柏文", "巧達", "芭樂", "又又", "兔子", "大弋", "竹節蟲"] as const;
 export const TAX_RESERVE_RATE = 0.03;

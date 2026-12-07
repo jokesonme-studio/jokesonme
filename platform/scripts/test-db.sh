@@ -25,3 +25,6 @@ for t in supabase/test/*.test.sql; do
   echo "== $t"
   psql -q -v ON_ERROR_STOP=1 -d "$DB" -f "$t"
 done
+# 併發／取鎖順序測試（兩條連線，自己建拋棄式庫 jokesonme_concurrency，結束會刪掉）
+echo "== scripts/test-db-concurrency.sh"
+bash scripts/test-db-concurrency.sh
