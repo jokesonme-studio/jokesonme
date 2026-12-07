@@ -1,11 +1,25 @@
 -- 本機資料庫測試：0021 稅務預留自動重算 trigger（直接寫 transactions 也會重算預留）
 -- 最後更新：2026-12-07（Claude Code（Claude Opus 5.5）協助）
 -- 修改摘要：新增。涵蓋直接 INSERT／批次 INSERT（同專案只重算一次）／UPDATE 金額、日期跨年、排除成員、分類、搬專案／
---   軟刪除與還原／硬刪除／不遞迴／共同基金支出／刪除專案／service_role 與受 RLS 限制的角色寫入／
---   finance_* 明確呼叫路徑結果與稽核不變／與獨立算式核對。
--- 重算次數用 pg_stat_xact_user_functions 計（本交易內 finance_sync_tax_reserve 被呼叫幾次），需要 track_functions。
+--   軟刪除與還原／硬刪除／共同基金支出／刪除專案／service_role 與受 RLS 限制的角色寫入／與獨立算式核對。
+--   第一次審查後（REVIEW1）調整與新增：
+--   - 6. 直接改／搬／軟刪／硬刪／新增自動預留列、一般列與自動預留列互轉都會重算並自我修復；不遞迴、不重複 INSERT；
+--     撞唯一索引的直接寫入照常失敗；維運直接呼叫 finance_sync_tax_reserve 不會多觸發一次重算。
+--   - 10. finance_* 函式延後：每支只重算 1 次（以前 trigger＋明確呼叫 = 2 次），稽核筆數與 0021 之前相同。
+--   - 12. finance_oen_approve 同專案多筆（income／fee／refund）：同一份資料分別在「關掉 trigger（PR 前）」與「開著 trigger」
+--     下核准，比對預留稽核序列、重算次數、最終預留完全相同；重算次數 = 受影響專案數。
+--   - 13. finance_import_transactions 部分略過：重算只在最後各一次、依 show_id 排序。
+--   - 14. 0 列語句、INSERT … ON CONFLICT DO UPDATE、從別的 trigger 寫 transactions（拿掉 pg_trigger_depth 保護後會重算）、
+--     finance_* 丟例外後同一交易的直接寫入仍會重算。
+-- 重算次數用 pg_stat_xact_user_functions 計（本交易內 finance_sync_tax_reserve 被呼叫幾次），需要 track_functions（superuser）。
+-- 反向驗證：scripts/test-db-reverse.sh（拿掉 trigger、拿掉延後清單時這支測試必須失敗）。
 \set ON_ERROR_STOP on
 set track_functions = 'pl';
+
+-- 本交易內 finance_sync_tax_reserve 被呼叫的累計次數
+create function pg_temp.sync_calls() returns bigint language sql as $$
+  select coalesce(sum(calls), 0) from pg_stat_xact_user_functions where funcname = 'finance_sync_tax_reserve'
+$$;
 
 begin;
 set local app.actor = 'migration';
@@ -19,7 +33,13 @@ insert into shows (id, name, type) values
   ('00000000-0000-0000-0000-0000000000e7', '共同基金支出', 'other'),
   ('00000000-0000-0000-0000-0000000000e8', '觸發測試：角色', 'special'),
   ('00000000-0000-0000-0000-0000000000e9', '觸發測試：要刪的專案', 'special'),
-  ('00000000-0000-0000-0000-0000000000ea', '觸發測試：明確呼叫', 'special');
+  ('00000000-0000-0000-0000-0000000000ea', '觸發測試：明確呼叫', 'special'),
+  ('00000000-0000-0000-0000-0000000000eb', '觸發測試：別的 trigger 寫入', 'special'),
+  ('00000000-0000-0000-0000-0000000000ec', '觸發測試：ON CONFLICT', 'special'),
+  ('00000000-0000-0000-0000-0000000000f1', '觸發測試：核准甲', 'special'),
+  ('00000000-0000-0000-0000-0000000000f2', '觸發測試：核准乙', 'special'),
+  ('00000000-0000-0000-0000-0000000000f3', '觸發測試：匯入甲', 'special'),
+  ('00000000-0000-0000-0000-0000000000f4', '觸發測試：匯入乙', 'special');
 commit;
 
 -- trigger 與函式權限
@@ -38,6 +58,20 @@ begin
   end if;
   if not exists (select 1 from pg_proc where proname = 'transactions_sync_tax_reserve' and 'search_path=public, pg_temp' = any (proconfig)) then
     raise exception 'FAIL: security definer 函式要固定 search_path';
+  end if;
+  -- 延後清單比對的是函式簽章：簽章若被改掉（加參數、改名），這裡會先失敗，提醒回來改 0021 的 c_deferred
+  perform 'finance_oen_approve(jsonb,text)'::regprocedure, 'finance_import_transactions(jsonb)'::regprocedure,
+          'finance_save_transaction(uuid,uuid,jsonb)'::regprocedure, 'finance_delete_transaction(uuid,text)'::regprocedure,
+          'finance_set_show_participants(uuid,text[],boolean)'::regprocedure, 'finance_sync_tax_reserve(uuid)'::regprocedure;
+  -- 會寫 transactions 的 plpgsql 函式只能是已知的這幾支（新增的話要決定是否加進延後清單）
+  if exists (
+    select 1 from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
+     where ns.nspname = 'public' and p.prolang = (select oid from pg_language where lanname = 'plpgsql')
+       and p.prosrc ~* '(insert\s+into|update|delete\s+from)\s+(public\.)?transactions\M'
+       and p.proname not in ('finance_oen_approve', 'finance_import_transactions', 'finance_save_transaction',
+                             'finance_delete_transaction', 'finance_set_show_participants', 'finance_sync_tax_reserve')
+  ) then
+    raise exception 'FAIL: 有新的函式會寫 transactions，請決定是否加進 0021 的延後清單（c_deferred）';
   end if;
 end $$;
 
@@ -187,29 +221,133 @@ begin
   if exists (select 1 from transactions where show_id = e6 and auto_generated and deleted_at is null) then raise exception 'FAIL: 收入全部硬刪除後不該還有預留'; end if;
 end $$;
 
--- 6. 不遞迴：直接寫預留列本身不觸發重算、不報錯；重算自己寫預留列也不會再觸發（1 筆收入只算 1 次，已在 1. 驗證）
+-- 6. 直接寫自動預留列本身（S1）：會重算並自我修復；不遞迴、不重複 INSERT；撞唯一索引的直接寫入照常失敗
+--    此時 e1 的有效列：演出票房 20000（2026-11-01，全員）、設備道具 -5000、其他支出 -2000 → 預留 2026 全員 -600
 do $$
 declare
   e1 constant uuid := '00000000-0000-0000-0000-0000000000e1';
+  e5 constant uuid := '00000000-0000-0000-0000-0000000000e5';
   v_res uuid;
-  n0 bigint; n1 bigint;
+  v_other uuid;
+  v_conv uuid;
+  n0 bigint;
+  a0 bigint;
+  n int;
+  r record;
 begin
   perform set_config('app.actor', 'user:U_trigger', true);
-  select id into v_res from transactions where show_id = e1 and auto_generated and deleted_at is null;
-  select coalesce(sum(calls), 0) into n0 from pg_stat_xact_user_functions where funcname = 'finance_sync_tax_reserve';
-  update transactions set notes = '手動改預留備註', amount = -1 where id = v_res;
-  update transactions set amount = -600, notes = '系統自動：營所稅預留 3%' where id = v_res;
-  select coalesce(sum(calls), 0) into n1 from pg_stat_xact_user_functions where funcname = 'finance_sync_tax_reserve';
-  if n1 - n0 <> 0 then raise exception 'FAIL: 寫預留列本身不該重算，實際 % 次', n1 - n0; end if;
-  if (select amount from transactions where id = v_res) <> -600 then raise exception 'FAIL: 預留列被意外改動'; end if;
 
-  -- 把預留列「改成不是自動產生」：視為一般列，要重算（系統補一筆新的自動預留）
-  insert into transactions (show_id, category, amount, date, auto_generated) values (e1, '稅務預留', -1, '2025-01-01', true);  -- 手動塞一筆假的自動預留：不重算
-  select coalesce(sum(calls), 0) into n0 from pg_stat_xact_user_functions where funcname = 'finance_sync_tax_reserve';
-  if n0 - n1 <> 0 then raise exception 'FAIL: 新增自動預留列不該重算'; end if;
-  update transactions set auto_generated = false, category = '其他支出' where show_id = e1 and date = '2025-01-01';
-  select coalesce(sum(calls), 0) into n1 from pg_stat_xact_user_functions where funcname = 'finance_sync_tax_reserve';
-  if n1 - n0 <> 1 then raise exception 'FAIL: 預留列改成一般列應重算 1 次，實際 %', n1 - n0; end if;
+  -- 共用檢查：e1 只剩一筆有效預留，且是 2026 全員 -600
+  create function pg_temp.assert_e1_ok(label text) returns void language plpgsql as $f$
+  declare r record;
+  begin
+    select count(*) as n, min(amount) as amount, min(date) as date, min(excluded_members::text) as ex into r
+      from transactions where show_id = '00000000-0000-0000-0000-0000000000e1' and auto_generated and category = '稅務預留' and deleted_at is null;
+    if r.n <> 1 or r.amount <> -600 or r.date <> date '2026-11-01' or r.ex <> '{}' then
+      raise exception 'FAIL: %：e1 應恰好一筆 2026-11-01 全員 -600 的預留，實際 % 筆 %（%，%）', label, r.n, r.amount, r.date, r.ex;
+    end if;
+  end $f$;
+  perform pg_temp.assert_e1_ok('前提');
+
+  -- 6a. 直接改預留金額 → 重算 1 次並改回；稽核恰好 2 筆 UPDATE（手動、修復），沒有新增列
+  select id into v_res from transactions where show_id = e1 and auto_generated and category = '稅務預留' and deleted_at is null;
+  select count(*) into n from transactions where show_id = e1 and auto_generated;
+  select max(id) into a0 from audit_log;
+  n0 := pg_temp.sync_calls();
+  update transactions set notes = '手動改預留', amount = -1 where id = v_res;
+  if pg_temp.sync_calls() - n0 <> 1 then raise exception 'FAIL: 直接改預留金額應重算 1 次，實際 %', pg_temp.sync_calls() - n0; end if;
+  if (select amount from transactions where id = v_res) <> -600 then raise exception 'FAIL: 直接改預留金額後應自動改回 -600'; end if;
+  if (select count(*) from transactions where show_id = e1 and auto_generated) <> n then raise exception 'FAIL: 改預留金額不該多出任何列'; end if;
+  if (select count(*) from audit_log where id > a0 and table_name = 'transactions' and op = 'UPDATE' and row_id = v_res::text) <> 2
+     or (select count(*) from audit_log where id > a0 and table_name = 'transactions') <> 2 then
+    raise exception 'FAIL: 直接改預留金額應恰好 2 筆稽核（手動 UPDATE、修復 UPDATE）';
+  end if;
+  update transactions set notes = '系統自動：營所稅預留 3%' where id = v_res;  -- 只改備註：不重算
+  perform pg_temp.assert_e1_ok('6a');
+
+  -- 6b. 改預留日期到沒有收入的年度 → 那筆被軟刪除、2026 補一筆新的
+  n0 := pg_temp.sync_calls();
+  update transactions set date = '2025-06-01' where id = v_res;
+  if pg_temp.sync_calls() - n0 <> 1 then raise exception 'FAIL: 改預留日期應重算 1 次'; end if;
+  if (select deleted_at from transactions where id = v_res) is null then raise exception 'FAIL: 搬到 2025 的預留應被軟刪除'; end if;
+  perform pg_temp.assert_e1_ok('6b 改日期');
+
+  -- 6c. 改預留的排除成員 → 那筆被軟刪除、全員分組補回
+  select id into v_res from transactions where show_id = e1 and auto_generated and category = '稅務預留' and deleted_at is null;
+  update transactions set excluded_members = array['芭樂'] where id = v_res;
+  if (select deleted_at from transactions where id = v_res) is null then raise exception 'FAIL: 改了排除成員的預留應被軟刪除'; end if;
+  perform pg_temp.assert_e1_ok('6c 改排除成員');
+
+  -- 6d. 直接軟刪除預留 → 補回一筆
+  select id into v_res from transactions where show_id = e1 and auto_generated and category = '稅務預留' and deleted_at is null;
+  n0 := pg_temp.sync_calls();
+  update transactions set deleted_at = now(), deleted_by = 'U_trigger' where id = v_res;
+  if pg_temp.sync_calls() - n0 <> 1 then raise exception 'FAIL: 軟刪除預留應重算 1 次'; end if;
+  perform pg_temp.assert_e1_ok('6d 軟刪除');
+
+  -- 6e. 直接硬刪除預留 → 補回一筆
+  select id into v_res from transactions where show_id = e1 and auto_generated and category = '稅務預留' and deleted_at is null;
+  delete from transactions where id = v_res;
+  perform pg_temp.assert_e1_ok('6e 硬刪除');
+
+  -- 6f. 把預留搬到別的專案（e5 已沒有收入）→ 兩個專案各重算 1 次：e1 補回、e5 多出來的那筆被軟刪除
+  select id into v_res from transactions where show_id = e1 and auto_generated and category = '稅務預留' and deleted_at is null;
+  n0 := pg_temp.sync_calls();
+  update transactions set show_id = e5 where id = v_res;
+  if pg_temp.sync_calls() - n0 <> 2 then raise exception 'FAIL: 搬預留應重算新舊專案各 1 次，實際 %', pg_temp.sync_calls() - n0; end if;
+  if exists (select 1 from transactions where show_id = e5 and auto_generated and deleted_at is null) then raise exception 'FAIL: 搬到 e5 的預留應被軟刪除'; end if;
+  perform pg_temp.assert_e1_ok('6f 搬專案');
+
+  -- 6g. 直接 INSERT 一筆假的自動預留（2025，沒撞索引）→ 重算 1 次，假列被軟刪除
+  n0 := pg_temp.sync_calls();
+  insert into transactions (show_id, category, amount, date, auto_generated) values (e1, '稅務預留', -1, '2025-01-01', true) returning id into v_res;
+  if pg_temp.sync_calls() - n0 <> 1 then raise exception 'FAIL: 新增假的自動預留應重算 1 次'; end if;
+  if (select deleted_at from transactions where id = v_res) is null then raise exception 'FAIL: 假的自動預留應被軟刪除'; end if;
+  perform pg_temp.assert_e1_ok('6g 假預留');
+
+  -- 6h. 在已有預留的分組年度再塞一筆自動預留：唯一索引擋下，語句失敗、什麼都沒變
+  begin
+    insert into transactions (show_id, category, amount, date, auto_generated) values (e1, '稅務預留', -1, '2026-05-01', true);
+    raise exception 'FAIL: 重複的自動預留應被唯一索引擋下';
+  exception when unique_violation then null; end;
+  perform pg_temp.assert_e1_ok('6h 撞索引');
+
+  -- 6i. 一般列改成自動預留列：同分組同年度已有預留 → 唯一索引擋下；沒有預留的年度 → 重算後被軟刪除
+  select id into v_other from transactions where show_id = e1 and category = '其他支出' and deleted_at is null;
+  begin
+    update transactions set auto_generated = true, category = '稅務預留' where id = v_other;
+    raise exception 'FAIL: 一般列改成重複的自動預留應被唯一索引擋下';
+  exception when unique_violation then null; end;
+  insert into transactions (show_id, category, amount, date) values (e1, '其他支出', -100, '2025-03-01') returning id into v_conv;
+  n0 := pg_temp.sync_calls();
+  update transactions set auto_generated = true, category = '稅務預留' where id = v_conv;
+  if pg_temp.sync_calls() - n0 <> 1 then raise exception 'FAIL: 一般列改成自動預留應重算 1 次'; end if;
+  if (select deleted_at from transactions where id = v_conv) is null then raise exception 'FAIL: 改成自動預留的 2025 列（不該有預留）應被軟刪除'; end if;
+  perform pg_temp.assert_e1_ok('6i 一般列改自動預留');
+
+  -- 6j. 反向：自動預留列改成一般列 → 重算 1 次，系統補一筆新的自動預留；改出來的那筆一般支出不影響預留
+  select id into v_res from transactions where show_id = e1 and auto_generated and category = '稅務預留' and deleted_at is null;
+  n0 := pg_temp.sync_calls();
+  update transactions set auto_generated = false, category = '其他支出' where id = v_res;
+  if pg_temp.sync_calls() - n0 <> 1 then raise exception 'FAIL: 預留列改成一般列應重算 1 次，實際 %', pg_temp.sync_calls() - n0; end if;
+  perform pg_temp.assert_e1_ok('6j 自動預留改一般列');
+  update transactions set deleted_at = now(), deleted_by = 'U_trigger' where id = v_res;  -- 收掉那筆一般支出，後面不受影響
+  perform pg_temp.assert_e1_ok('6j 收尾');
+
+  -- 6k. 維運直接呼叫 finance_sync_tax_reserve（交易外層、深度 0）：只算它自己那 1 次，它寫預留列不會再觸發 trigger 重算
+  alter table transactions disable trigger transactions_sync_tax_reserve_upd;
+  update transactions set amount = -5 where show_id = e1 and auto_generated and category = '稅務預留' and deleted_at is null;  -- 造一筆過期的預留
+  alter table transactions enable trigger transactions_sync_tax_reserve_upd;
+  n0 := pg_temp.sync_calls();
+  perform finance_sync_tax_reserve(e1);
+  if pg_temp.sync_calls() - n0 <> 1 then raise exception 'FAIL: 直接呼叫 finance_sync_tax_reserve 應只算 1 次（不該再被 trigger 觸發），實際 %', pg_temp.sync_calls() - n0; end if;
+  perform pg_temp.assert_e1_ok('6k 直接呼叫');
+
+  -- 整段下來沒有重複的有效自動預留
+  if exists (select 1 from transactions where auto_generated and category = '稅務預留' and deleted_at is null
+              group by show_id, excluded_members, extract(year from date) having count(*) > 1) then
+    raise exception 'FAIL: 出現重複的自動預留';
+  end if;
 end $$;
 
 -- 7. 共同基金支出專案不產生預留
@@ -287,26 +425,29 @@ begin
   if (select amount from transactions where show_id = '00000000-0000-0000-0000-0000000000e8' and auto_generated and deleted_at is null) <> -900 then raise exception 'FAIL: rollback 後預留應回到 -900'; end if;
 end $$;
 
--- 10. finance_* 明確呼叫路徑：結果與以前相同；trigger 先算過，明確呼叫不再寫入，稽核紀錄沒有多出雜訊
+-- 10. finance_* 明確呼叫路徑（M1：延後）：trigger 在這些函式裡不做事，每支只有函式最後那 1 次重算；
+--     結果與稽核筆數和 0021 之前相同；函式結束後（含丟例外後）同一交易的直接寫入照常由 trigger 重算
 do $$
 declare
   ea constant uuid := '00000000-0000-0000-0000-0000000000ea';
   v_id uuid;
+  v_res uuid;
   a0 bigint; a1 bigint;
-  n0 bigint; n1 bigint;
+  n0 bigint;
 begin
   perform set_config('app.actor', 'user:U_explicit', true);
   select count(*) into a0 from audit_log where table_name = 'transactions';
-  select coalesce(sum(calls), 0) into n0 from pg_stat_xact_user_functions where funcname = 'finance_sync_tax_reserve';
+  n0 := pg_temp.sync_calls();
   v_id := finance_save_transaction(null, ea, '{"category":"演出票房","notes":"票","amount":10000,"excluded_members":[],"date":"2026-11-20"}'::jsonb);
-  select coalesce(sum(calls), 0) into n1 from pg_stat_xact_user_functions where funcname = 'finance_sync_tax_reserve';
   select count(*) into a1 from audit_log where table_name = 'transactions';
-  if n1 - n0 <> 2 then raise exception 'FAIL: finance_save_transaction 應為 trigger 1 次＋明確呼叫 1 次，實際 %', n1 - n0; end if;
+  if pg_temp.sync_calls() - n0 <> 1 then raise exception 'FAIL: finance_save_transaction（新增）應只重算 1 次（延後），實際 %', pg_temp.sync_calls() - n0; end if;
   if a1 - a0 <> 2 then raise exception 'FAIL: 稽核應恰好 2 筆（收入 INSERT、預留 INSERT），實際 %', a1 - a0; end if;
   if (select amount from transactions where show_id = ea and auto_generated and deleted_at is null) <> -300 then raise exception 'FAIL: 明確路徑預留應為 -300'; end if;
 
+  n0 := pg_temp.sync_calls();
   perform finance_save_transaction(v_id, null, '{"category":"演出票房","notes":"票","amount":12000,"excluded_members":[],"date":"2026-11-20"}'::jsonb);
   select count(*) into a0 from audit_log where table_name = 'transactions';
+  if pg_temp.sync_calls() - n0 <> 1 then raise exception 'FAIL: finance_save_transaction（編輯）應只重算 1 次'; end if;
   if a0 - a1 <> 2 then raise exception 'FAIL: 編輯後稽核應恰好 2 筆（收入 UPDATE、預留 UPDATE），實際 %', a0 - a1; end if;
   if (select amount from transactions where show_id = ea and auto_generated and deleted_at is null) <> -360 then raise exception 'FAIL: 明確路徑編輯後預留應為 -360'; end if;
   if not exists (select 1 from audit_log where table_name = 'transactions' and actor = 'user:U_explicit' and op = 'UPDATE'
@@ -314,14 +455,227 @@ begin
     raise exception 'FAIL: 預留的修改沒有以操作者身分記進稽核';
   end if;
 
+  n0 := pg_temp.sync_calls();
   perform finance_import_transactions(('[{"show_id":"' || ea || '","category":"付費會員","notes":"匯","amount":1000,"date":"2026-11-21","excluded_members":[],"recorded_by":"應援匯入","oen_key":"oen:TRIG:income"}]')::jsonb);
+  if pg_temp.sync_calls() - n0 <> 1 then raise exception 'FAIL: finance_import_transactions 應只重算 1 次'; end if;
   if (select amount from transactions where show_id = ea and auto_generated and deleted_at is null) <> -390 then raise exception 'FAIL: 匯入後預留應為 -390'; end if;
+
+  n0 := pg_temp.sync_calls();
   perform finance_delete_transaction(v_id, 'U_explicit');
+  if pg_temp.sync_calls() - n0 <> 1 then raise exception 'FAIL: finance_delete_transaction 應只重算 1 次'; end if;
   if (select amount from transactions where show_id = ea and auto_generated and deleted_at is null) <> -30 then raise exception 'FAIL: 刪除後預留應為 -30'; end if;
+
+  n0 := pg_temp.sync_calls();
   perform finance_set_show_participants(ea, array['芭樂'], true);
+  if pg_temp.sync_calls() - n0 <> 1 then raise exception 'FAIL: finance_set_show_participants 應只重算 1 次'; end if;
   if (select excluded_members from transactions where show_id = ea and auto_generated and deleted_at is null) <> array['芭樂'] then raise exception 'FAIL: 設定參與成員後預留應換分組'; end if;
   if (select count(*) from transactions where show_id = ea and auto_generated and deleted_at is null) <> 1 then raise exception 'FAIL: 明確路徑應只有一筆預留'; end if;
+
+  -- 延後只在函式執行期間：finance_* 丟例外（被接住）之後，同一交易裡的直接寫入照常由 trigger 重算
+  select id into v_res from transactions where show_id = ea and auto_generated and deleted_at is null;
+  begin
+    perform finance_delete_transaction(v_res, 'U_explicit');
+    raise exception 'FAIL: 自動預留不該能用 finance_delete_transaction 刪除';
+  exception when raise_exception then
+    if sqlerrm like 'FAIL:%' then raise; end if;
+  end;
+  n0 := pg_temp.sync_calls();
+  insert into transactions (show_id, category, amount, date, excluded_members) values (ea, '付費會員', 1000, '2026-11-22', array['芭樂']);
+  if pg_temp.sync_calls() - n0 <> 1 then raise exception 'FAIL: finance_* 丟例外後，直接寫入應照常重算 1 次，實際 %', pg_temp.sync_calls() - n0; end if;
+  if (select amount from transactions where show_id = ea and auto_generated and deleted_at is null) <> -60 then raise exception 'FAIL: 直接寫入後預留應為 -60'; end if;
 end $$;
+
+-- 12. finance_oen_approve（M1）：同一份核准資料分別在「關掉 0021 trigger（= PR 前行為）」與「開著 trigger」下執行，
+--     比對預留稽核序列（含先後順序）、transactions 稽核總筆數、重算次數、最終預留，必須完全相同；重算次數 = 受影響專案數。
+--     核准甲 f1 已有一筆收入（預留走 UPDATE），明細列 id 順序是 乙、甲、甲、乙、甲、甲（專案交錯，含 income／fee／refund、只有退款、排除成員）
+begin;
+set local app.actor = 'migration';
+insert into transactions (show_id, category, amount, date) values ('00000000-0000-0000-0000-0000000000f1', '演出票房', 10000, '2026-11-01');
+insert into oen_charges (id, charge_no, created_at_oen, paid_at, charge_type, status, payout_status, gross, fee, refund, net_received, net, raw, source_file)
+overriding system value values
+  (9101, 'TRG-9101', '2026-11-01 10:00+08', '2026-11-01 10:00+08', '單筆購買', '已付款', '未撥款', 3000,  90,    0, 2910, 2910, '{}', 'test'),
+  (9102, 'TRG-9102', '2026-11-01 10:00+08', '2026-11-01 10:00+08', '單筆購買', '已付款', '未撥款', 5000, 150,    0, 4850, 4850, '{}', 'test'),
+  (9103, 'TRG-9103', '2026-11-01 10:00+08', '2026-11-01 10:00+08', '單筆購買', '已付款', '未撥款', 2000,  60,  500, 1940, 1440, '{}', 'test'),
+  (9104, 'TRG-9104', '2026-11-01 10:00+08', '2026-11-01 10:00+08', '定期會費', '已付款', '未撥款', 1000,  30, 1000,  970,  -30, '{}', 'test'),
+  (9105, 'TRG-9105', '2026-11-01 10:00+08', '2026-11-01 10:00+08', '單筆購買', '已付款', '未撥款',    0,   0,  300,    0, -300, '{}', 'test'),
+  (9106, 'TRG-9106', '2026-11-01 10:00+08', '2026-11-01 10:00+08', '單筆購買', '已付款', '未撥款', 4000, 120,    0, 3880, 3880, '{}', 'test');
+insert into oen_charge_lines (id, charge_id, line_no, line_type, item_text, qty, list_amount, show_id, map_confidence, tx_category, gross, fee, refund, net, recon_batch)
+overriding system value values
+  (9101, 9101, 1, 'ticket',     '乙場', 1, 3000, '00000000-0000-0000-0000-0000000000f2', '確定', '演出票房', 3000,  90,    0, 2910, '2026-11-10'),
+  (9102, 9102, 1, 'ticket',     '甲場', 1, 5000, '00000000-0000-0000-0000-0000000000f1', '確定', '演出票房', 5000, 150,    0, 4850, '2026-11-11'),
+  (9103, 9103, 1, 'ticket',     '甲場', 1, 2000, '00000000-0000-0000-0000-0000000000f1', '確定', '演出票房', 2000,  60,  500, 1440, '2026-11-12'),
+  (9104, 9104, 1, 'membership', '乙會員', 1, 1000, '00000000-0000-0000-0000-0000000000f2', '確定', '付費會員', 1000, 30, 1000, -30, '2026-11-13'),
+  (9105, 9105, 1, 'ticket',     '甲退款', 1,  300, '00000000-0000-0000-0000-0000000000f1', '確定', '演出票房',    0,   0,  300, -300, '2026-11-14'),
+  (9106, 9106, 1, 'ticket',     '甲場', 1, 4000, '00000000-0000-0000-0000-0000000000f1', '確定', '演出票房', 4000, 120,    0, 3880, '2026-11-15');
+commit;
+
+create function pg_temp.oen_run() returns jsonb language plpgsql as $$
+declare
+  f1 constant uuid := '00000000-0000-0000-0000-0000000000f1';
+  f2 constant uuid := '00000000-0000-0000-0000-0000000000f2';
+  a0 bigint;
+  n0 bigint;
+  res jsonb;
+begin
+  perform set_config('app.actor', 'user:U_oen', true);
+  select coalesce(max(id), 0) into a0 from audit_log;
+  n0 := pg_temp.sync_calls();
+  perform finance_oen_approve('[{"line_id":9101,"excluded_members":[]},{"line_id":9102,"excluded_members":[]},{"line_id":9103,"excluded_members":[]},
+                                {"line_id":9104,"excluded_members":[]},{"line_id":9105,"excluded_members":[]},{"line_id":9106,"excluded_members":["芭樂"]}]'::jsonb, '測試核准');
+  select jsonb_build_object(
+    'calls', pg_temp.sync_calls() - n0,
+    'reserve_audit', (select coalesce(jsonb_agg(jsonb_build_array(a.op, coalesce(a.new_values, a.old_values)->>'show_id',
+                                                                  coalesce(a.new_values, a.old_values)->'excluded_members',
+                                                                  a.new_values->'amount') order by a.id), '[]')
+                        from audit_log a where a.id > a0 and a.table_name = 'transactions'
+                         and coalesce(a.new_values, a.old_values)->>'category' = '稅務預留'),
+    'tx_audit', (select count(*) from audit_log a where a.id > a0 and a.table_name = 'transactions'),
+    'reserves', (select jsonb_agg(jsonb_build_array(t.show_id, t.excluded_members, t.amount, t.date) order by t.show_id, t.excluded_members)
+                   from transactions t where t.show_id in (f1, f2) and t.auto_generated and t.category = '稅務預留' and t.deleted_at is null)
+  ) into res;
+  return res;
+end $$;
+
+do $$
+declare
+  v_off jsonb;
+  v_on  jsonb;
+  v_real jsonb;
+begin
+  -- (1) 關掉 0021 的三個 trigger（= PR 前）跑一次，記下結果後回滾
+  begin
+    alter table transactions disable trigger transactions_sync_tax_reserve_ins;
+    alter table transactions disable trigger transactions_sync_tax_reserve_upd;
+    alter table transactions disable trigger transactions_sync_tax_reserve_del;
+    v_off := pg_temp.oen_run();
+    raise exception using errcode = 'P0099', message = 'rollback';
+  exception when sqlstate 'P0099' then null; end;
+  -- (2) 開著 trigger 跑一次，記下結果後回滾
+  begin
+    v_on := pg_temp.oen_run();
+    raise exception using errcode = 'P0099', message = 'rollback';
+  exception when sqlstate 'P0099' then null; end;
+  raise notice '12. PR 前（無 trigger）：%', v_off;
+  raise notice '12. 開著 trigger：      %', v_on;
+  if v_on is distinct from v_off then
+    raise exception 'FAIL: finance_oen_approve 開著 trigger 的稽核／重算次數／結果與 PR 前不同'
+      using detail = format('PR 前 %s；現在 %s', v_off, v_on);
+  end if;
+  -- PR 前的行為本身也要符合預期（避免兩邊一起錯）：2 個專案各重算 1 次、依 show_id 排序（甲先乙後）、每個預留只寫 1 次
+  if (v_on->>'calls')::int <> 2 then raise exception 'FAIL: 重算次數應 = 受影響專案數 2，實際 %', v_on->>'calls'; end if;
+  -- 同一專案內各分組的寫入先後由 finance_sync_tax_reserve 決定（0019 只保證軟刪除在前），所以分組間不比順序；
+  -- 專案間的順序要是 show_id 排序：甲的稽核全部在乙之前
+  if (select jsonb_agg(e order by e::text) from jsonb_array_elements(v_on->'reserve_audit') e)
+     <> (select jsonb_agg(e order by e::text) from jsonb_array_elements(
+           '[["UPDATE","00000000-0000-0000-0000-0000000000f1",[],-486],
+             ["INSERT","00000000-0000-0000-0000-0000000000f1",["芭樂"],-120],
+             ["INSERT","00000000-0000-0000-0000-0000000000f2",[],-90]]'::jsonb) e) then
+    raise exception 'FAIL: 預留稽核應恰好為 甲 UPDATE -486、甲（排除芭樂）INSERT -120、乙 INSERT -90 各一筆，實際 %', v_on->'reserve_audit';
+  end if;
+  if (select max(i) from jsonb_array_elements(v_on->'reserve_audit') with ordinality x(e, i) where e->>1 = '00000000-0000-0000-0000-0000000000f1')
+     > (select min(i) from jsonb_array_elements(v_on->'reserve_audit') with ordinality x(e, i) where e->>1 = '00000000-0000-0000-0000-0000000000f2') then
+    raise exception 'FAIL: 重算應依 show_id 排序（甲先乙後），明細列順序是乙先';
+  end if;
+  -- 收入 5＋手續費 5＋退款 3 = 13 筆新收支，加上 3 筆預留 = 16 筆 transactions 稽核（明細列的稽核在另一張表）
+  if (v_on->>'tx_audit')::int <> 16 then raise exception 'FAIL: transactions 稽核應為 16 筆，實際 %', v_on->>'tx_audit'; end if;
+  -- 甲：全員 10000＋5000＋2000−500−300 = 16200 → -486（日期 = 最新計入列 2026-11-14 的退款）；排除芭樂 4000 → -120；乙：3000＋1000−1000 = 3000 → -90
+  if v_on->'reserves' <> '[["00000000-0000-0000-0000-0000000000f1",[],-486,"2026-11-14"],
+                           ["00000000-0000-0000-0000-0000000000f1",["芭樂"],-120,"2026-11-15"],
+                           ["00000000-0000-0000-0000-0000000000f2",[],-90,"2026-11-13"]]'::jsonb then
+    raise exception 'FAIL: 核准後預留不對：%', v_on->'reserves';
+  end if;
+
+  -- (3) 真的核准（留下資料給 11. 全庫核對），結果要與上面相同
+  v_real := pg_temp.oen_run();
+  if v_real is distinct from v_on then raise exception 'FAIL: 實際核准結果與演練不同：%', v_real; end if;
+end $$;
+
+-- 13. finance_import_transactions 部分略過（M1）：匯入甲 f3 的列全部是重複（略過）、匯入乙 f4 有新列，p_rows 裡乙排在前面。
+--     重算只在最後各一次（共 2 次，不是 trigger 1 次＋迴圈 2 次）、依 show_id 排序（甲先乙後）。
+--     先讓甲的預留過期（關掉 trigger 改金額），甲的重算才會留下一筆稽核，可以看出兩個專案的重算先後。
+begin;
+set local app.actor = 'migration';
+select finance_import_transactions('[{"show_id":"00000000-0000-0000-0000-0000000000f3","category":"演出票房","amount":10000,"date":"2026-11-01","oen_key":"oen:IMP-X:income"},
+                                     {"show_id":"00000000-0000-0000-0000-0000000000f4","category":"演出票房","amount":2000,"date":"2026-11-01","oen_key":"oen:IMP-Y1:income"}]'::jsonb) is not null as imported \gset
+alter table transactions disable trigger transactions_sync_tax_reserve_upd;
+update transactions set amount = -1 where show_id = '00000000-0000-0000-0000-0000000000f3' and auto_generated and deleted_at is null;
+alter table transactions enable trigger transactions_sync_tax_reserve_upd;
+commit;
+do $$
+declare
+  f3 constant uuid := '00000000-0000-0000-0000-0000000000f3';
+  f4 constant uuid := '00000000-0000-0000-0000-0000000000f4';
+  a0 bigint;
+  n0 bigint;
+  v_res jsonb;
+  v_seq jsonb;
+begin
+  perform set_config('app.actor', 'user:U_import', true);
+  select max(id) into a0 from audit_log;
+  n0 := pg_temp.sync_calls();
+  v_res := finance_import_transactions('[{"show_id":"00000000-0000-0000-0000-0000000000f4","category":"演出票房","amount":3000,"date":"2026-11-02","oen_key":"oen:IMP-Y2:income"},
+                                         {"show_id":"00000000-0000-0000-0000-0000000000f3","category":"演出票房","amount":10000,"date":"2026-11-01","oen_key":"oen:IMP-X:income"}]'::jsonb);
+  if v_res <> '{"inserted":1,"skipped":1}'::jsonb then raise exception 'FAIL: 部分略過前提不對：%', v_res; end if;
+  if pg_temp.sync_calls() - n0 <> 2 then raise exception 'FAIL: 部分略過的匯入應只重算 2 次（最後各一次），實際 %', pg_temp.sync_calls() - n0; end if;
+  select jsonb_agg(jsonb_build_array(a.new_values->>'show_id', a.new_values->'amount') order by a.id) into v_seq
+    from audit_log a where a.id > a0 and a.table_name = 'transactions' and a.new_values->>'category' = '稅務預留';
+  if v_seq <> jsonb_build_array(jsonb_build_array(f3::text, -300), jsonb_build_array(f4::text, -150)) then
+    raise exception 'FAIL: 重算應依 show_id 排序（甲 -300 先、乙 -150 後）各寫一次，實際 %', v_seq;
+  end if;
+end $$;
+
+-- 14. 小缺口：0 列語句、INSERT … ON CONFLICT DO UPDATE、從別的 trigger 寫 transactions（N1）
+do $$
+declare
+  ec constant uuid := '00000000-0000-0000-0000-0000000000ec';
+  n0 bigint;
+begin
+  perform set_config('app.actor', 'user:U_trigger', true);
+  -- 0 列：不重算、不報錯
+  n0 := pg_temp.sync_calls();
+  update transactions set amount = amount + 1 where false;
+  delete from transactions where false;
+  insert into transactions (show_id, category, amount, date) select ec, '演出票房', 1, '2026-11-01' where false;
+  if pg_temp.sync_calls() - n0 <> 0 then raise exception 'FAIL: 0 列語句不該重算'; end if;
+
+  -- ON CONFLICT DO UPDATE：只撞到既有列 → INSERT trigger 的 transition table 是空的，只有 UPDATE trigger 重算 1 次
+  insert into transactions (show_id, category, amount, date, oen_key) values (ec, '演出票房', 1000, '2026-11-01', 'oen:UPS-1:income');
+  if (select amount from transactions where show_id = ec and auto_generated and deleted_at is null) <> -30 then raise exception 'FAIL: ON CONFLICT 前提：預留應為 -30'; end if;
+  n0 := pg_temp.sync_calls();
+  insert into transactions (show_id, category, amount, date, oen_key) values (ec, '演出票房', 1000, '2026-11-01', 'oen:UPS-1:income')
+    on conflict (oen_key) where oen_key is not null do update set amount = 2000;
+  if pg_temp.sync_calls() - n0 <> 1 then raise exception 'FAIL: 只撞既有列的 ON CONFLICT DO UPDATE 應重算 1 次，實際 %', pg_temp.sync_calls() - n0; end if;
+  if (select amount from transactions where show_id = ec and auto_generated and deleted_at is null) <> -60 then raise exception 'FAIL: ON CONFLICT DO UPDATE 後預留應為 -60'; end if;
+  -- 一列新增＋一列撞到更新：INSERT、UPDATE 兩個 trigger 各重算 1 次（同專案 2 次，冪等），結果正確
+  n0 := pg_temp.sync_calls();
+  insert into transactions (show_id, category, amount, date, oen_key) values
+    (ec, '演出票房', 1000, '2026-11-01', 'oen:UPS-1:income'), (ec, '演出票房', 500, '2026-11-02', 'oen:UPS-2:income')
+    on conflict (oen_key) where oen_key is not null do update set amount = 3000;
+  if pg_temp.sync_calls() - n0 <> 2 then raise exception 'FAIL: 混合的 ON CONFLICT DO UPDATE 應由 INSERT、UPDATE trigger 各重算 1 次，實際 %', pg_temp.sync_calls() - n0; end if;
+  if (select amount from transactions where show_id = ec and auto_generated and deleted_at is null) <> -105
+     or (select date from transactions where show_id = ec and auto_generated and deleted_at is null) <> date '2026-11-02' then
+    raise exception 'FAIL: 混合 ON CONFLICT 後預留應為 2026-11-02 的 -105（3000＋500）';
+  end if;
+end $$;
+
+-- 14b. 從別的 trigger 寫 transactions（拿掉 pg_trigger_depth() > 1 保護後會重算）
+create table pg_temp.tx_feed (show_id uuid, amount numeric);
+create function pg_temp.tx_feed_insert() returns trigger language plpgsql as $$
+begin
+  insert into transactions (show_id, category, amount, date) values (new.show_id, '演出票房', new.amount, '2026-11-03');
+  return new;
+end $$;
+create trigger tx_feed_insert after insert on pg_temp.tx_feed for each row execute function pg_temp.tx_feed_insert();
+begin;
+set local app.actor = 'user:U_trigger';
+insert into pg_temp.tx_feed values ('00000000-0000-0000-0000-0000000000eb', 7000);
+do $$
+begin
+  if (select amount from transactions where show_id = '00000000-0000-0000-0000-0000000000eb' and auto_generated and deleted_at is null) is distinct from -210::numeric then
+    raise exception 'FAIL: 從別的 trigger 寫入收入，也要重算出 -210';
+  end if;
+end $$;
+commit;
 
 -- 11. 與獨立算式核對（另寫一次規則，不呼叫 finance_sync_tax_reserve）：全庫每個專案、分組、年度的有效預留都對得上
 do $$
