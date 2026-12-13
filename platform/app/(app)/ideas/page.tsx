@@ -1,6 +1,6 @@
-// 最後更新：2026-12-13 16:30（台北時間）
-// 誰幫忙的：Claude Code（Claude Opus 5.5）
-// 修改摘要：拿掉下方「篩選」按鈕；上方分頁改成 全部｜演出場次｜未分演出｜已封存，「演出場次」開彈跳視窗選場次或類別。
+// 最後更新：2026-12-13 16:55（台北時間）
+// 誰幫忙的：T3 Code／Claude（Claude Opus 5.5）
+// 修改摘要：「演出場次」分頁不再塞場次名稱；選了場次後在分頁下方另起一行，用橘色底完整顯示正在看哪一場，附換場次與清除。
 import Link from "next/link";
 import { requirePage } from "@/lib/auth/current";
 import { listIdeas } from "@/lib/ideas";
@@ -57,12 +57,26 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
         {tab(
           !!filter,
           ideasHref({ view: mode, filter, pick: true }),
-          label ? <span className="seg-label">{label}</span> : "演出場次",
-          { scroll: false, "aria-haspopup": "dialog", "aria-label": label ? `演出場次：${label}（點了換場次或清除）` : "演出場次（點了選場次）" },
+          "演出場次",
+          { scroll: false, "aria-haspopup": "dialog", "aria-label": label ? `演出場次，目前：${label}（點了換場次）` : "演出場次（點了選場次）" },
         )}
         {tab(mode === "inbox", ideasHref({ view: "inbox" }), <>未分演出 <span className="count">{inbox.length}</span></>)}
         {tab(mode === "archived", ideasHref({ view: "archived" }), "已封存")}
       </nav>
+      {filter && label ? (
+        // 選了場次或類別：分頁下方另起一行，用橘色底完整寫出正在看哪一場（名稱太長就換行，不截斷）
+        <div className="note-filter-bar" role="status">
+          <p>
+            {mode === "archived" ? "已封存・" : ""}
+            <b>{label}</b>
+            {filter.kind === "category" ? "（這類全部）" : ""}的筆記
+          </p>
+          <span className="note-filter-actions">
+            <Link href={ideasHref({ view: mode, filter, pick: true })} scroll={false}>換場次</Link>
+            <Link href={ideasHref({ view: mode })}>清除</Link>
+          </span>
+        </div>
+      ) : null}
       <div className="content">
         <IdeaList
           key={`${mode}-${filter ? JSON.stringify(filter) : ""}`}

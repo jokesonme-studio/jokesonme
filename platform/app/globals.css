@@ -1,6 +1,6 @@
-/* 最後更新：2026-12-13 16:30（台北時間）
-   誰幫忙的：Claude Code（Claude Opus 5.5）
-   修改摘要：筆記頁「演出場次」彈跳視窗的少量樣式：.seg-label 分頁名稱截斷、.sheet-dismiss 點遮罩關閉、.sheet-head 標題與關閉鈕、.show-modal 分組清單與背景不捲動，只用既有變數
+/* 最後更新：2026-12-13 16:55（台北時間）
+   誰幫忙的：T3 Code／Claude（Claude Opus 5.5）
+   修改摘要：筆記頁拿掉分頁內的場次名稱截斷（.seg-label），改成分頁下方的橘色提示列 .note-filter-bar 完整顯示場次，只用既有變數
 /* 視覺：Soft UI，2026-11-12 改版（openspec change soft-ui-orange）。
    象牙白底；卡片微微浮起、沒有外框；按鈕是膠囊形；輸入類元件往內凹。
    強調色只有橘色：「下一場」大卡、主要按鈕與＋、目前分頁、選取狀態、急件日期、勾選框、進度條、圖表主要系列。 */
@@ -790,7 +790,13 @@ html.is-sorting .tool-btn[data-tip]::after { visibility: hidden; }
 .deal-line b { margin-right: 8px; color: var(--ink-2); }
 
 /* 筆記頁「演出場次」（change notes-claude-tools-and-filter）：分頁上的場次名稱截斷，與伺服器畫的彈跳視窗。只用既有變數。 */
-.seg-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* 選了場次：分頁下方的橘色提示列，完整寫出場次名稱（長了換行，不截斷） */
+.note-filter-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -4px 0 14px; padding: 10px 14px; border: 1px solid var(--brand-3); border-radius: 12px; background: var(--brand-4); color: var(--brand-deep); font-size: var(--fs-secondary); }
+.note-filter-bar p { margin: 0; min-width: 0; overflow-wrap: anywhere; line-height: 1.5; }
+.note-filter-bar b { font-weight: 700; }
+.note-filter-actions { display: flex; gap: 14px; flex: none; }
+.note-filter-actions a { color: var(--brand-deep); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+@media (min-width: 900px) { .note-filter-bar { max-width: 560px; } }
 /* 點視窗外（遮罩）關閉：整片遮罩是一個關閉連結，視窗疊在上面 */
 .sheet-dismiss { position: absolute; inset: 0; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }

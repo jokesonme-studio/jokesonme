@@ -68,13 +68,13 @@ Claude API 在 `platform/app/api/claude/`，所有端點經 `withClaudeUser`（`
 
 （第二輪改版。第一輪是 `seg-tabs` 下方的「篩選」按鈕＋展開面板 `components/note-filter.tsx`，柏文在手機預覽點了沒反應、也不想要按鈕放在下方，已移除。）
 
-- 分頁：`全部｜演出場次｜未分演出｜已封存`，都是 `Link`。「全部」只在沒有條件的全部檢視才是選取狀態，所以有條件時按「全部」就是清除。「演出場次」在有條件時是選取狀態，文字換成 `noteFilterLabel` 的名稱，外包 `.seg-label` 截斷。
+- 分頁：`全部｜演出場次｜未分演出｜已封存`，都是 `Link`。「全部」只在沒有條件的全部檢視才是選取狀態，所以有條件時按「全部」就是清除。「演出場次」在有條件時是選取狀態，但文字維持「演出場次」。（第三輪，柏文回饋：名稱塞在分頁裡會被截掉）分頁下方另起一行 `.note-filter-bar`，用橘色底（`--brand-4`／`--brand-deep`，與既有選取狀態同色）完整寫出「<名稱>的筆記」，類別加「（這類全部）」、已封存前面加「已封存・」，太長換行不截斷；右邊有「換場次」（開視窗）與「清除」。
 - 視窗開關放在網址 `pick=shows`，由伺服器元件 `platform/components/note-show-modal.tsx` 畫出（沿用 `.sheet-backdrop`／`.sheet`，手機從下方滑出、900px 以上置中）。關閉＝連到去掉 `pick` 的同一網址：右上關閉鈕、整片遮罩是一個 `.sheet-dismiss` 連結；選項也是連結（`replace`，按返回不會回到開著的視窗）。這樣即使 client 端程式沒有啟動（第二輪查到的預覽環境狀況，見下方 Risks），視窗也能開、能選、能關。
 - 只有 Esc 與「開啟時焦點移進視窗」需要 JavaScript，放在很小的 client 元件 `platform/components/dialog-escape.tsx`（Esc → `router.replace(closeHref)`）。背景不捲動用 CSS `html:has(.show-modal)`，不靠 JavaScript。
 - 視窗內容：最上面「看全部筆記（N 則）」，接著依 `groupShowOptions` 分組（看我笑話、現代問題維修中心、專場，沒有筆記的類別不出現），每組第一列「這類全部」（`cat=`），再列該類別有筆記的場次（日期・筆記數，`show=`），目前條件那列加 `on`。保留「這類全部」：它只是每組多一列、跟場次同一種樣式，不會讓畫面變複雜，也讓網頁跟 API／MCP 的 `category` 對得上。
 - 網址一律由純函式 `ideasHref({ view, filter, pick })` 組出；`parseNoteFilter` 讀得回同一個條件（有單元測試）。
 - 已封存：在「已封存」開視窗，列的是封存筆記的場次，選了維持 `v=archived`（例如 `/ideas?v=archived&show=…`），跟第一輪的網址設計相同；此時「已封存」與「演出場次」兩個分頁都會是選取狀態。從「未分演出」開視窗，列未封存筆記的場次，選了回到「全部」。
-- 只用 `globals.css` 既有變數；新增的少量 class（`.seg-label`、`.sheet-dismiss`、`.sheet-head`、`.show-modal …`）只管排版與截斷，不加顏色、圓角或陰影值。
+- 只用 `globals.css` 既有變數；新增的少量 class（`.note-filter-bar`、`.sheet-dismiss`、`.sheet-head`、`.show-modal …`）只用既有的顏色變數，不加新的顏色值。
 
 `IdeaList` 新增選填 `filterShowIds: string[] | null`：有篩選時，換場次後不再符合的筆記立即從畫面移除；篩某一場時頂端輸入框預設存到那一場；篩分類時新寫的筆記若不符合分類，不樂觀插入清單（存檔照常）。
 
