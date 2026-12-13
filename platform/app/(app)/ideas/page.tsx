@@ -1,23 +1,24 @@
-// 最後更新：2026-12-13 16:50（台北時間）
+// 最後更新：2026-12-13 16:30（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.5）
-// 修改摘要：「全部」與「已封存」加「篩選」按鈕，可依分類（演出類別）或場次篩選筆記，條件放在網址（cat／show）。
+// 修改摘要：拿掉下方「篩選」按鈕；上方分頁改成 全部｜演出場次｜未分演出｜已封存，「演出場次」開彈跳視窗選場次或類別。
 import Link from "next/link";
 import { requirePage } from "@/lib/auth/current";
 import { listIdeas } from "@/lib/ideas";
-import { filterNotes, matchingShowIds, noteFilterOptions, parseNoteFilter, NO_SHOW } from "@/lib/note-filter";
+import { filterNotes, groupShowOptions, ideasHref, matchingShowIds, noteFilterLabel, noteFilterOptions, parseNoteFilter, type IdeasView } from "@/lib/note-filter";
 import { listPerformances, pickableShows, toPickerData } from "@/lib/shows";
 import { listUsers, nameMap } from "@/lib/todos";
 import { todayInTaipei } from "@/lib/dates";
 import { displayName } from "@/lib/auth/users";
 import TopBar from "@/components/top-bar";
-import IdeaList, { type IdeaListMode } from "@/components/idea-list";
-import NoteFilter from "@/components/note-filter";
+import IdeaList from "@/components/idea-list";
+import NoteShowModal from "@/components/note-show-modal";
 
-// 筆記分頁（spec idea-library「Idea library page」；資料表與路徑仍叫 ideas）：全部（預設）／未分演出／已封存。
-// 「全部」與「已封存」可再依分類或場次篩選（spec idea-library「Filter notes by category or show」）。
+// 筆記分頁（spec idea-library「Idea library page」；資料表與路徑仍叫 ideas）：全部（預設）｜演出場次｜未分演出｜已封存。
+// 「演出場次」開彈跳視窗（網址 pick=shows），選了之後條件放在網址 show／cat（spec idea-library「Filter notes by category or show」）。
+// 已封存分頁也能選場次（v=archived&show=…）；未分演出沒有場次可篩，在那裡開視窗、選了會回到「全部」。
 export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
   const sp = await searchParams;
-  const mode: IdeaListMode = sp.v === "inbox" ? "inbox" : sp.v === "archived" ? "archived" : "all";
+  const mode: IdeasView = sp.v === "inbox" ? "inbox" : sp.v === "archived" ? "archived" : "all";
   const me = await requirePage("ideas", "/ideas");
   const actor = `user:${me.id}` as const;
   const [active, archived, shows, users] = await Promise.all([
@@ -32,16 +33,16 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
   const inbox = active.filter((i) => !i.showId);
   const viewList = mode === "inbox" ? inbox : mode === "all" ? active : archived;
 
-  // 篩選：「未分演出」沒有演出可篩，不提供
   const filter = mode === "inbox" ? null : parseNoteFilter({ cat: sp.cat, show: sp.show });
   const list = filterNotes(viewList, filter, showsById);
-  const base = mode === "archived" ? "/ideas?v=archived" : "/ideas";
-  const withParam = (k: string, v: string) => `${base}${base.includes("?") ? "&" : "?"}${k}=${encodeURIComponent(v)}`;
-  const options = noteFilterOptions(viewList, shows);
-  const activeLabel = !filter ? null : filter.kind === "category" ? filter.category : (showNames.get(filter.showId) ?? "這場演出");
+  const label = noteFilterLabel(filter, showNames);
+  // 「演出場次」視窗：已封存列封存筆記的場次，其他列未封存筆記的場次
+  const pickView = mode === "archived" ? "archived" : "all";
+  const pickPool = mode === "archived" ? archived : active;
+  const pickOpen = sp.pick === "shows";
 
-  const tab = (v: IdeaListMode, label: React.ReactNode) => (
-    <Link className={mode === v ? "on" : ""} href={v === "all" ? "/ideas" : `/ideas?v=${v}`}>{label}</Link>
+  const tab = (on: boolean, href: string, content: React.ReactNode, extra?: Partial<React.ComponentProps<typeof Link>>) => (
+    <Link className={on ? "on" : ""} href={href} aria-current={on ? "page" : undefined} {...extra}>{content}</Link>
   );
 
   return (
@@ -52,21 +53,16 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
         <span aria-hidden="true">查看 ›</span>
       </Link>
       <nav className="seg-tabs" aria-label="篩選筆記">
-        {tab("all", <>全部 <span className="count">{active.length}</span></>)}
-        {tab("inbox", <>未分演出 <span className="count">{inbox.length}</span></>)}
-        {tab("archived", "已封存")}
+        {tab(mode === "all" && !filter, ideasHref(), <>全部 <span className="count">{active.length}</span></>)}
+        {tab(
+          !!filter,
+          ideasHref({ view: mode, filter, pick: true }),
+          label ? <span className="seg-label">{label}</span> : "演出場次",
+          { scroll: false, "aria-haspopup": "dialog", "aria-label": label ? `演出場次：${label}（點了換場次或清除）` : "演出場次（點了選場次）" },
+        )}
+        {tab(mode === "inbox", ideasHref({ view: "inbox" }), <>未分演出 <span className="count">{inbox.length}</span></>)}
+        {tab(mode === "archived", ideasHref({ view: "archived" }), "已封存")}
       </nav>
-      {mode !== "inbox" ? (
-        <NoteFilter
-          key={`${mode}-${activeLabel ?? ""}`}
-          active={activeLabel}
-          clearHref={base}
-          categories={options.categories
-            .filter((c) => c.category !== NO_SHOW)
-            .map((c) => ({ label: c.category, count: c.count, href: withParam("cat", c.category), on: filter?.kind === "category" && filter.category === c.category }))}
-          shows={options.shows.map((s) => ({ label: s.name, count: s.count, href: withParam("show", s.id), on: filter?.kind === "show" && filter.showId === s.id }))}
-        />
-      ) : null}
       <div className="content">
         <IdeaList
           key={`${mode}-${filter ? JSON.stringify(filter) : ""}`}
@@ -82,11 +78,20 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
           filterShowIds={matchingShowIds(filter, shows)}
           composerShowId={filter?.kind === "show" ? filter.showId : null}
           emptyText={
-            filter ? <>沒有符合「{activeLabel}」的筆記。<br /><Link href={base}>清除篩選，看全部筆記</Link></>
+            filter ? <>沒有符合「{label}」的筆記。<br /><Link href={ideasHref({ view: mode })}>清除，看全部筆記</Link></>
             : mode === "archived" ? "沒有封存的筆記" : <>還沒有筆記。<br />在上面直接寫，或在群組打「/筆記 內容」。</>
           }
         />
       </div>
+      {pickOpen ? (
+        <NoteShowModal
+          groups={groupShowOptions(noteFilterOptions(pickPool, shows).shows)}
+          filter={filter}
+          view={pickView}
+          total={pickPool.length}
+          closeHref={ideasHref({ view: mode, filter })}
+        />
+      ) : null}
     </main>
   );
 }

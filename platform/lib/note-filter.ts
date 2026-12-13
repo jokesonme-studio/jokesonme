@@ -1,6 +1,6 @@
-// 最後更新：2026-12-13 16:10（台北時間）
+// 最後更新：2026-12-13 16:30（台北時間）
 // 誰幫忙的：Claude Code（Claude Opus 5.5）
-// 修改摘要：新增筆記分類與篩選的純函式，筆記頁篩選按鈕與 Claude 筆記 API 共用。
+// 修改摘要：新增筆記頁「演出場次」視窗用的純函式：場次依類別分組、篩選名稱、筆記頁網址。
 //
 // 筆記的分類與篩選（change notes-claude-tools-and-filter；spec idea-library「Filter notes by category or show」、
 // claude-ticket-tools「Note API」）。分類＝筆記所屬演出的演出類別（seriesOf），沒有演出＝「未分演出」。
@@ -72,6 +72,35 @@ export function noteFilterOptions(notes: { showId: string | null }[], shows: Sho
     return a.name.localeCompare(b.name, "zh-Hant");
   });
   return { categories: NOTE_CATEGORIES.map((category) => ({ category, count: perCategory.get(category) ?? 0 })), shows: showOptions };
+}
+
+export type ShowGroup = { category: ShowSeries; count: number; shows: ShowOption[] };
+
+/** 「演出場次」視窗：依演出類別（固定順序）分組，只留有筆記的類別；組內維持 noteFilterOptions 的排序。 */
+export function groupShowOptions(shows: ShowOption[]): ShowGroup[] {
+  return SHOW_SERIES.map((category) => {
+    const list = shows.filter((s) => s.category === category);
+    return { category, count: list.reduce((n, s) => n + s.count, 0), shows: list };
+  }).filter((g) => g.shows.length > 0);
+}
+
+/** 篩選條件在畫面上的名稱（tab、空清單提示用）；找不到那場演出時用「這場演出」。 */
+export function noteFilterLabel(filter: NoteFilter | null, showNames: ReadonlyMap<string, string>): string | null {
+  if (!filter) return null;
+  return filter.kind === "category" ? filter.category : (showNames.get(filter.showId) ?? "這場演出");
+}
+
+export type IdeasView = "all" | "inbox" | "archived";
+
+/** 筆記頁網址：v（分頁）、show／cat（篩選，與 API、MCP 的 show／category 同義）、pick=shows（開「演出場次」視窗）。 */
+export function ideasHref(o: { view?: IdeasView; filter?: NoteFilter | null; pick?: boolean } = {}): string {
+  const q = new URLSearchParams();
+  if (o.view && o.view !== "all") q.set("v", o.view);
+  if (o.filter?.kind === "show") q.set("show", o.filter.showId);
+  else if (o.filter?.kind === "category") q.set("cat", o.filter.category);
+  if (o.pick) q.set("pick", "shows");
+  const s = q.toString();
+  return s ? `/ideas?${s}` : "/ideas";
 }
 
 /** 用 id 或完整名稱（去頭尾空白）找演出；找不到回 null。 */

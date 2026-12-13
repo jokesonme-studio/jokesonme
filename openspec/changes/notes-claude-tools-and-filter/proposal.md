@@ -12,7 +12,8 @@
 - 呼叫筆記端點除了要有效金鑰，還要金鑰主人有筆記頁權限（`lib/auth/access.ts` 的 `ideas` 區域）；金鑰仍只在 `/api/claude/*` 有效，碰不到財務等其他區域。
 - `platform/lib/claude/tokens.ts` 的 `API_VERSION` 由 1 改為 2。
 - 外掛 `jokesonme-plugins` 同步新增工具 `list_notes`、`get_note`、`create_note`（`create_note` 先列給使用者確認才呼叫），外掛 `API_VERSION` 改為 2、版本號 1.2.0；平台太舊（找不到筆記端點）時回白話說明。
-- 筆記頁「全部」與「已封存」檢視新增「篩選」按鈕：展開後可選一個分類或一場演出，畫面只留符合的筆記卡片；按「清除篩選」回到全部。篩選條件放在網址（`?cat=`／`?show=`），篩選邏輯是 `lib/` 的純函式並有單元測試。
+- 筆記頁上方分頁改成「全部｜演出場次｜未分演出｜已封存」。點「演出場次」跳出彈跳視窗，依演出類別（看我笑話／現代問題維修中心／專場）分組列出有筆記的場次（附筆記數），可選一場或「這類全部」，畫面只留符合的筆記卡片；選了之後「演出場次」分頁顯示目前場次名稱，視窗裡的「看全部筆記」或「全部」分頁一鍵回到全部。條件放在網址（`?show=`／`?cat=`，與 API 的 `show`／`category` 同義），篩選邏輯是 `lib/` 的純函式並有單元測試。
+  - 第一輪做的是分頁下方的「篩選」按鈕＋展開面板；柏文看預覽後（手機點了沒反應、不想要按鈕放在下方）改成現在的做法，按鈕與面板已移除。
 
 ## Non-Goals
 
@@ -30,12 +31,12 @@
 ### Modified Capabilities
 
 - `claude-ticket-tools`: 金鑰可存取的範圍從「開發票」擴大到「開發票＋筆記」；新增筆記 API；外掛工具新增 `list_notes`、`get_note`、`create_note`。
-- `idea-library`: 筆記頁新增依分類或場次篩選。
+- `idea-library`: 筆記頁新增「演出場次」分頁與彈跳視窗，依場次或演出類別篩選。
 
 ## Impact
 
-- 新增檔案：platform/lib/note-filter.ts、platform/lib/note-filter.test.ts、platform/lib/claude/notes.ts、platform/lib/claude/notes.test.ts、platform/app/api/claude/notes/route.ts、platform/app/api/claude/notes/[id]/route.ts、platform/components/note-filter.tsx
-- 修改檔案：platform/lib/ideas.ts、platform/lib/claude/auth.ts、platform/lib/claude/auth.test.ts、platform/lib/claude/http.ts、platform/lib/claude/tokens.ts、platform/lib/claude/tokens.test.ts（API 版本斷言）、platform/app/(app)/ideas/page.tsx、platform/components/idea-list.tsx、platform/components/claude-link.tsx（說明文字）、COLLABORATION.md（金鑰範圍說明）
+- 新增檔案：platform/lib/note-filter.ts、platform/lib/note-filter.test.ts、platform/lib/claude/notes.ts、platform/lib/claude/notes.test.ts、platform/app/api/claude/notes/route.ts、platform/app/api/claude/notes/[id]/route.ts、platform/components/note-show-modal.tsx（演出場次視窗）、platform/components/dialog-escape.tsx（視窗的 Esc 與焦點）
+- 修改檔案：platform/app/globals.css（視窗少量 class，不加顏色）、platform/lib/ideas.ts、platform/lib/claude/auth.ts、platform/lib/claude/auth.test.ts、platform/lib/claude/http.ts、platform/lib/claude/tokens.ts、platform/lib/claude/tokens.test.ts（API 版本斷言）、platform/app/(app)/ideas/page.tsx、platform/components/idea-list.tsx、platform/components/claude-link.tsx（說明文字）、COLLABORATION.md（金鑰範圍說明）
 - 外掛 repo jokesonme-plugins：plugins/jokesonme/mcp/jokesonme.mjs、plugins/jokesonme/mcp/jokesonme.test.mjs、plugins/jokesonme/.claude-plugin/plugin.json、.claude-plugin/marketplace.json、README.md
 - 資料庫：無 migration。
 - 相依套件：無新增。

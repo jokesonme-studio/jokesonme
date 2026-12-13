@@ -1,6 +1,6 @@
-/* 最後更新：2026-11-28 21:00
+/* 最後更新：2026-12-13 16:30（台北時間）
    誰幫忙的：Claude Code（Claude Opus 5.5）
-   修改摘要：新增商演合作頁（/deals）的少量樣式：.deal-toc 分區錨點、.deal-list 報價原則／參考價位清單、.deal-card 合作卡片、.deal-line 各欄位列，只用既有顏色變數
+   修改摘要：筆記頁「演出場次」彈跳視窗的少量樣式：.seg-label 分頁名稱截斷、.sheet-dismiss 點遮罩關閉、.sheet-head 標題與關閉鈕、.show-modal 分組清單與背景不捲動，只用既有變數
 /* 視覺：Soft UI，2026-11-12 改版（openspec change soft-ui-orange）。
    象牙白底；卡片微微浮起、沒有外框；按鈕是膠囊形；輸入類元件往內凹。
    強調色只有橘色：「下一場」大卡、主要按鈕與＋、目前分頁、選取狀態、急件日期、勾選框、進度條、圖表主要系列。 */
@@ -788,3 +788,17 @@ html.is-sorting .tool-btn[data-tip]::after { visibility: hidden; }
 .deal-no { margin-right: 6px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .deal-line { margin-top: 8px; font-size: var(--fs-secondary); line-height: 1.6; }
 .deal-line b { margin-right: 8px; color: var(--ink-2); }
+
+/* 筆記頁「演出場次」（change notes-claude-tools-and-filter）：分頁上的場次名稱截斷，與伺服器畫的彈跳視窗。只用既有變數。 */
+.seg-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* 點視窗外（遮罩）關閉：整片遮罩是一個關閉連結，視窗疊在上面 */
+.sheet-dismiss { position: absolute; inset: 0; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.sheet .sheet-head h2 { margin: 0; min-width: 0; }
+.show-modal { position: relative; overscroll-behavior: contain; }
+.show-modal h3 { font-size: var(--fs-secondary); font-weight: 700; color: var(--ink-2); margin: 18px 4px 6px; }
+.show-modal .pick-more { max-height: none; }
+.show-modal .pick-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.show-modal .empty { padding: 16px 8px 4px; }
+/* 開著視窗時背景不捲動（不靠 JavaScript） */
+html:has(.show-modal), body:has(.show-modal) { overflow: hidden; }

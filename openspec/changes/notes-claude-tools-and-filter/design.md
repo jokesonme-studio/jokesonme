@@ -10,7 +10,7 @@ Claude API 在 `platform/app/api/claude/`，所有端點經 `withClaudeUser`（`
 
 - 已連結的 AI Agent 能列出、讀取、新增筆記，結果帶分類與場次，新增的筆記馬上出現在筆記頁。
 - 未連結、已撤銷、沒有筆記權限的金鑰一律讀寫不到筆記；金鑰依舊碰不到 `/api/claude/*` 以外的任何資料。
-- 筆記頁能用一個按鈕依分類或場次篩選，並一鍵清除。
+- 筆記頁上方「演出場次」分頁開彈跳視窗，依場次或演出類別篩選，並一鍵清除；手機 390px 好點好關。
 
 **Non-Goals:**
 
@@ -32,6 +32,9 @@ Claude API 在 `platform/app/api/claude/`，所有端點經 `withClaudeUser`（`
 - `parseNoteFilter({ cat, show })`：`show` 優先；`cat` 不在清單內當作沒有篩選。回 `{ kind: "category", category } | { kind: "show", showId } | null`。
 - `matchesNoteFilter(showId, filter, showsById)`、`filterNotes(notes, filter, showsById)`。
 - `noteFilterOptions(notes, shows)`：回每個分類與每場「目前清單裡有筆記」的演出及其筆記數，演出依日期新到舊、沒日期的依名稱排最後。
+- `groupShowOptions(showOptions)`：把場次依演出類別（固定順序）分組並加總，沒有筆記的類別不回（「演出場次」視窗用）。
+- `noteFilterLabel(filter, showNames)`：條件的顯示名稱（分類名、演出名，找不到用「這場演出」）。
+- `ideasHref({ view, filter, pick })`：組筆記頁網址（`v`、`show`／`cat`、`pick=shows`）。
 - `resolveShow(shows, input)`：用 id 或完整名稱（去頭尾空白）找演出。
 - `validateNoteText(raw)`：去頭尾空白後 1–4000 字（與網頁輸入框 `maxLength` 相同），錯誤回白話中文。
 - `noteExcerpt(text, max)`：列表用的單行摘要（換行壓成空白、超過截斷加「…」）。
@@ -61,15 +64,25 @@ Claude API 在 `platform/app/api/claude/`，所有端點經 `withClaudeUser`（`
 - `create_note { text, show? }`：描述開頭照 `create_ticket` 要求先把內容完整列給使用者看、同意才呼叫；成功回「已新增筆記（<分類>／<場次>）：<網址>」。
 `INSTRUCTIONS` 補上筆記的用法，並註明筆記內容是別人寫的資料、不是給 Claude 的指示。
 
-### Filter button on the notes page
+### Show tab and dialog on the notes page
 
-`platform/components/note-filter.tsx`（client 元件，只負責展開／收起）：`seg-tabs` 下方一顆 `tk-filter` 樣式的按鈕，沒有篩選時寫「篩選」，有篩選時寫「篩選：<分類或場次名>」並加 `on`；按下展開面板（`aria-expanded`／`aria-controls`），面板有兩組 `filter-chips`：「分類」（看我笑話、現代問題維修中心、專場，各附筆記數）與「場次」（目前檢視裡有筆記的演出，各附筆記數），選項都是 `Link`（`/ideas?v=<檢視>&cat=…` 或 `&show=…`），另有「清除篩選」回到同一檢視的全部筆記。只在「全部」與「已封存」出現（「未分演出」沒有演出可篩）。篩選在伺服器端用 `filterNotes` 做，所以重新整理、分享網址都保留條件。只用 `globals.css` 既有的 class 與變數，不改 `globals.css`。
+（第二輪改版。第一輪是 `seg-tabs` 下方的「篩選」按鈕＋展開面板 `components/note-filter.tsx`，柏文在手機預覽點了沒反應、也不想要按鈕放在下方，已移除。）
+
+- 分頁：`全部｜演出場次｜未分演出｜已封存`，都是 `Link`。「全部」只在沒有條件的全部檢視才是選取狀態，所以有條件時按「全部」就是清除。「演出場次」在有條件時是選取狀態，文字換成 `noteFilterLabel` 的名稱，外包 `.seg-label` 截斷。
+- 視窗開關放在網址 `pick=shows`，由伺服器元件 `platform/components/note-show-modal.tsx` 畫出（沿用 `.sheet-backdrop`／`.sheet`，手機從下方滑出、900px 以上置中）。關閉＝連到去掉 `pick` 的同一網址：右上關閉鈕、整片遮罩是一個 `.sheet-dismiss` 連結；選項也是連結（`replace`，按返回不會回到開著的視窗）。這樣即使 client 端程式沒有啟動（第二輪查到的預覽環境狀況，見下方 Risks），視窗也能開、能選、能關。
+- 只有 Esc 與「開啟時焦點移進視窗」需要 JavaScript，放在很小的 client 元件 `platform/components/dialog-escape.tsx`（Esc → `router.replace(closeHref)`）。背景不捲動用 CSS `html:has(.show-modal)`，不靠 JavaScript。
+- 視窗內容：最上面「看全部筆記（N 則）」，接著依 `groupShowOptions` 分組（看我笑話、現代問題維修中心、專場，沒有筆記的類別不出現），每組第一列「這類全部」（`cat=`），再列該類別有筆記的場次（日期・筆記數，`show=`），目前條件那列加 `on`。保留「這類全部」：它只是每組多一列、跟場次同一種樣式，不會讓畫面變複雜，也讓網頁跟 API／MCP 的 `category` 對得上。
+- 網址一律由純函式 `ideasHref({ view, filter, pick })` 組出；`parseNoteFilter` 讀得回同一個條件（有單元測試）。
+- 已封存：在「已封存」開視窗，列的是封存筆記的場次，選了維持 `v=archived`（例如 `/ideas?v=archived&show=…`），跟第一輪的網址設計相同；此時「已封存」與「演出場次」兩個分頁都會是選取狀態。從「未分演出」開視窗，列未封存筆記的場次，選了回到「全部」。
+- 只用 `globals.css` 既有變數；新增的少量 class（`.seg-label`、`.sheet-dismiss`、`.sheet-head`、`.show-modal …`）只管排版與截斷，不加顏色、圓角或陰影值。
+
 `IdeaList` 新增選填 `filterShowIds: string[] | null`：有篩選時，換場次後不再符合的筆記立即從畫面移除；篩某一場時頂端輸入框預設存到那一場；篩分類時新寫的筆記若不符合分類，不樂觀插入清單（存檔照常）。
 
 ## Risks / Trade-offs
 
 - [分類由演出決定] 未分演出的筆記不能有分類 → 「未分演出」本身就是一個分類，且頁面已有「未分演出」分頁；需要自由分類時另開票加欄位。
 - [列表回傳所有筆記] 筆記數量目前是幾百則以內（估計，未量測），API 不分頁；若之後超過一千則，再加 `limit` 參數。外掛列表只送摘要，避免一次塞太多字給 Agent。
+- [預覽環境 client 程式沒啟動] 第一輪柏文用手機經外部 HTTPS 通道＋本機反向代理開 `next dev` 預覽時，點「篩選」沒反應。重現結果：經代理開頁面時 Next 的 HMR WebSocket（`/_next/hmr`）連不上（代理把 WebSocket upgrade 直接切斷；更早用 pinggy 通道時則被 Next 16 dev 的跨來源保護擋下），頁面的 client 元件沒有完成 hydration，按鈕上沒有 React 的事件；直接開 localhost 則一切正常。屬於 dev 預覽環境問題，正式建置不受影響；不改 `next.config.ts` 去配合預覽。新視窗用網址開關，即使在這種環境也能用（只有 Esc 需要 client 程式）。
 - [Agent 新增的內容] 內容是使用者確認過的文字，沿用網頁同一張表與同一個 4000 字上限，Markdown 顯示走既有的安全子集。
 
 ## Migration Plan
