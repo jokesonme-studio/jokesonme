@@ -1,3 +1,6 @@
+// 最後更新：2026-12-14 08:06（台北時間）
+// 誰幫忙的：看笑小柏 worker（Antigravity）
+// 修改摘要：補上 Markdown 圖片區塊與不安全網址防呆測試。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseMarkdown, parseInline } from "./markdown.ts";
@@ -36,4 +39,14 @@ test("行內：連結、自動連結、斜體、程式碼；只接受 http(s)", 
   assert.deepEqual(parseInline("*斜* 與 `code`"), [{ t: "i", c: [{ t: "text", v: "斜" }] }, { t: "text", v: " 與 " }, { t: "code", v: "code" }]);
   assert.deepEqual(parseInline("3 * 4 * 5"), [{ t: "text", v: "3 * 4 * 5" }]);
   assert.deepEqual(parseInline("網址 https://x.tw/a。"), [{ t: "text", v: "網址 " }, { t: "link", href: "https://x.tw/a", c: [{ t: "text", v: "https://x.tw/a" }] }, { t: "text", v: "。" }]);
+});
+
+test("圖片區塊：接受 http(s) 與站內路徑，不安全協定退回純文字", () => {
+  assert.deepEqual(parseMarkdown("![場地圖](https://a.tw/map.png)\n![劇照](/img/a.jpg)"), [
+    { t: "img", alt: "場地圖", src: "https://a.tw/map.png" },
+    { t: "img", alt: "劇照", src: "/img/a.jpg" },
+  ]);
+  assert.deepEqual(parseMarkdown("![壞圖](javascript:alert(1))"), [
+    { t: "p", c: [{ t: "text", v: "![壞圖](javascript:alert(1))" }] },
+  ]);
 });

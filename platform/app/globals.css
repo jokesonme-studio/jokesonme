@@ -1,6 +1,6 @@
-/* 最後更新：2026-12-13 16:55（台北時間）
-   誰幫忙的：T3 Code／Claude（Claude Opus 5.5）
-   修改摘要：筆記頁拿掉分頁內的場次名稱截斷（.seg-label），改成分頁下方的橘色提示列 .note-filter-bar 完整顯示場次，只用既有變數
+/* 最後更新：2026-12-14 08:03（台北時間）
+   誰幫忙的：看笑小柏 worker（Antigravity）
+   修改摘要：新增筆記頁改版（搜尋列、工具列、Google Keep 瀑布流卡片、列表檢視與詳情彈窗）與 Markdown 圖片樣式，全數沿用既有 Soft UI 變數。 */
 /* 視覺：Soft UI，2026-11-12 改版（openspec change soft-ui-orange）。
    象牙白底；卡片微微浮起、沒有外框；按鈕是膠囊形；輸入類元件往內凹。
    強調色只有橘色：「下一場」大卡、主要按鈕與＋、目前分頁、選取狀態、急件日期、勾選框、進度條、圖表主要系列。 */
@@ -807,4 +807,93 @@ html.is-sorting .tool-btn[data-tip]::after { visibility: hidden; }
 .show-modal .pick-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .show-modal .empty { padding: 16px 8px 4px; }
 /* 開著視窗時背景不捲動（不靠 JavaScript） */
-html:has(.show-modal), body:has(.show-modal) { overflow: hidden; }
+html:has(.show-modal), body:has(.show-modal), html:has(.note-detail-sheet), body:has(.note-detail-sheet) { overflow: hidden; }
+
+/* ===== 筆記頁大改版（Google Keep 瀑布流卡片／列表＋頂部搜尋與漏斗篩選）：全數沿用 Soft UI token ===== */
+.notes-board { display: flex; flex-direction: column; gap: 12px; }
+.notes-search-row { display: flex; align-items: center; gap: 10px; }
+.notes-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 12px 0 16px; border-radius: 999px; background: var(--surface-2); box-shadow: var(--press); }
+.notes-search:focus-within { outline: 2px solid var(--brand); background: var(--surface); }
+.notes-search-icon { flex: none; width: 18px; height: 18px; color: var(--ink-3); }
+.notes-search input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 10px 0; font-size: var(--fs-input); outline: none; }
+.notes-search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.notes-search-clear { flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--ground-2); color: var(--ink-2); display: inline-grid; place-items: center; padding: 0; }
+.notes-search-clear svg { width: 14px; height: 14px; }
+
+.notes-filter-btn { position: relative; width: 46px; height: 46px; }
+.notes-filter-btn.active { background: var(--brand-4); color: var(--brand-deep); }
+.notes-filter-dot { position: absolute; top: 9px; right: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); }
+
+.notes-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.notes-count { font-size: var(--fs-secondary); color: var(--ink-2); font-variant-numeric: tabular-nums; min-width: 0; }
+.notes-toolbar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+
+.notes-tool-pill { min-width: 40px; height: 40px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--surface); box-shadow: var(--raise-sm); color: var(--ink-2); font-size: var(--fs-secondary); font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.notes-tool-pill:hover { color: var(--ink); }
+.notes-tool-pill svg { width: 18px; height: 18px; flex: none; }
+@media (max-width: 899.98px) { .notes-tool-pill { width: 40px; padding: 0; } }
+
+.notes-view-toggle { display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: var(--surface-2); box-shadow: var(--press); }
+.notes-view-toggle button { width: 34px; height: 32px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); display: inline-grid; place-items: center; padding: 0; }
+.notes-view-toggle button svg { width: 17px; height: 17px; }
+.notes-view-toggle button.on { background: var(--surface); color: var(--brand-deep); box-shadow: var(--raise-sm); }
+
+.notes-add-btn { min-width: 40px; height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--brand); color: #fff; font-size: var(--fs-secondary); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 4px; box-shadow: 0 8px 16px -6px rgba(221,90,28,.6), inset 0 1px 0 rgba(255,255,255,.3); }
+.notes-add-btn:hover { background: var(--brand-deep); }
+.notes-add-btn svg { width: 18px; height: 18px; flex: none; }
+@media (max-width: 899.98px) { .notes-add-btn { width: 40px; padding: 0; } }
+
+.notes-active-banner { margin: 0; max-width: none; }
+@media (min-width: 900px) { .notes-active-banner { max-width: none; } }
+.notes-banner-btn { border: 0; background: none; padding: 0; color: var(--brand-deep); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; font-size: var(--fs-secondary); }
+.notes-empty-link { display: inline-block; margin-top: 8px; color: var(--brand-deep); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Google Keep 式瀑布流卡片（CSS multi-column，高度隨內容變化，內留陰影空間避免裁切） */
+.note-masonry { column-count: 1; column-gap: 12px; padding: 4px 2px; }
+@media (min-width: 360px) { .note-masonry { column-count: 2; column-gap: 12px; } }
+@media (min-width: 900px) { .note-masonry { column-count: 3; column-gap: 16px; } }
+.note-card {
+  display: inline-flex; flex-direction: column; width: 100%;
+  break-inside: avoid; -webkit-column-break-inside: avoid;
+  margin-bottom: 12px; border-radius: 20px; background: var(--surface); box-shadow: var(--raise-sm);
+  overflow: hidden; cursor: pointer; text-align: left; transition: transform .14s ease, box-shadow .14s ease;
+}
+@media (min-width: 900px) { .note-card { margin-bottom: 16px; } }
+.note-card:hover { transform: translateY(-2px); box-shadow: var(--raise); }
+.note-card:active { transform: translateY(0); }
+.note-card-thumb { width: 100%; max-height: 180px; overflow: hidden; background: var(--surface-2); }
+.note-card-thumb img { display: block; width: 100%; height: auto; max-height: 180px; object-fit: cover; }
+.note-card-content { padding: 14px 14px 10px; display: flex; flex-direction: column; gap: 6px; }
+.note-card-title { font-size: var(--fs-body); font-weight: 700; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.note-card-body { font-size: var(--fs-secondary); line-height: 1.6; color: var(--ink-2); white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.note-card-lead { font-size: var(--fs-body); line-height: 1.55; color: var(--ink); white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.note-card-foot { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 6px; }
+.note-card-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.note-card-badges .tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-card-meta { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: var(--fs-secondary); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+/* 列表檢視 */
+.note-list-view { display: flex; flex-direction: column; background: var(--surface); border-radius: 24px; box-shadow: var(--raise); padding: 4px 16px; }
+.note-list-row { display: flex; align-items: flex-start; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line-2); cursor: pointer; }
+.note-list-row:last-child { border-bottom: 0; }
+.note-list-row:hover .note-list-title { color: var(--brand-deep); }
+.note-list-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.note-list-title { font-size: var(--fs-body); font-weight: 700; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.note-list-excerpt { font-size: var(--fs-secondary); line-height: 1.55; color: var(--ink-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.note-list-thumb { flex: none; width: 60px; height: 60px; border-radius: 14px; overflow: hidden; background: var(--surface-2); }
+.note-list-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* 詳情、篩選與排序彈窗 */
+.filter-section + .filter-section { margin-top: 4px; }
+.pick-row-muted { color: var(--ink-3); font-size: var(--fs-secondary); cursor: default; }
+.note-sort-sheet { max-width: 420px; }
+.sort-check { width: 18px; height: 18px; color: var(--brand-deep); flex: none; }
+.note-detail-sheet { overscroll-behavior: contain; }
+.note-detail-cover { margin: 0 0 14px; border-radius: 18px; overflow: hidden; background: var(--surface-2); }
+.note-detail-cover img { display: block; width: 100%; max-height: 300px; object-fit: cover; }
+.note-detail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: var(--fs-secondary); color: var(--ink-2); margin-bottom: 14px; }
+.note-detail-body { background: var(--surface); border-radius: 20px; padding: 16px; box-shadow: var(--raise-sm); margin-bottom: 16px; font-size: var(--fs-body); line-height: 1.7; overflow-wrap: anywhere; }
+.note-detail-actions { align-items: center; }
+.note-detail-actions .spacer { flex: 1; }
+.rich-img { margin: 8px 0; }
+.rich-img img { display: block; max-width: 100%; max-height: 320px; border-radius: 14px; object-fit: cover; }

@@ -1,6 +1,6 @@
-// 最後更新：2026-11-28 19:30
-// 誰幫忙的：Claude Code（Claude Opus 5.5）
-// 修改摘要：新增商演合作導覽用的價格標籤圖示 IconDeal。
+// 最後更新：2026-12-14 07:56（台北時間）
+// 誰幫忙的：看笑小柏 worker（Antigravity）
+// 修改摘要：新增筆記頁搜尋、篩選漏斗、排序、卡片／列表檢視與勾選圖示。
 // 線條圖示（導覽、按鈕用）。stroke 跟著文字顏色走，大小由 CSS 決定。
 type P = { className?: string };
 const svg = (path: React.ReactNode) =>
@@ -29,3 +29,9 @@ export const IconGrip = svg(<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.
 export const IconTrash = svg(<><path d="M4.5 7h15M10 4h4M6.5 7l1 13h9l1-13" /><path d="M10 11v5.5M14 11v5.5" /></>);
 export const IconClose = svg(<path d="M7 7l10 10M17 7L7 17" />);
 export const IconInbox = svg(<><path d="M4 13l2.5-8h11L20 13v6H4z" /><path d="M4 13h5l1.5 2.5h3L15 13h5" /></>);
+export const IconSearch = svg(<><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></>);
+export const IconFilter = svg(<path d="M4 5.5h16l-6.2 7.2v5.3l-3.6 1.5v-6.8z" />);
+export const IconSort = svg(<><path d="M8 6v12M5 9l3-3 3 3" /><path d="M16 18V6M13 15l3 3 3-3" /></>);
+export const IconGrid = svg(<><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" /></>);
+export const IconList = svg(<><path d="M4.5 7h15M4.5 12h15M4.5 17h15" /></>);
+export const IconCheck = svg(<path d="M5.5 12.5l4.2 4.2L18.5 7.5" />);
