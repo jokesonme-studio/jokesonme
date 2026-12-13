@@ -1,0 +1,22 @@
+## 1. 純函式
+
+- [x] 1.1 照 design「Pure note filter module」新增 `platform/lib/note-filter.ts`（`NOTE_CATEGORIES`、`noteCategory`、`parseNoteFilter`、`matchesNoteFilter`、`filterNotes`、`matchingShowIds`、`noteFilterOptions`、`resolveShow`、`validateNoteText`、`noteExcerpt`），不 import 資料庫。驗證：`platform/lib/note-filter.test.ts` 覆蓋 claude-ticket-tools「Note API」的篩選表與新增表文字規則、idea-library「Filter notes by category or show」的篩選表、`show` 優先於 `cat`、未知分類視為沒篩選、場次選項排序與筆數、依 id 或名稱找演出；`npm run test` 通過。
+
+## 2. 平台 API
+
+- [x] 2.1 照 design「Notes require the ideas area」在 `platform/lib/claude/auth.ts` 新增 `checkClaudeArea`，讓 `withClaudeUser` 接受選填區域，不符回 403「你沒有筆記頁的權限」；照「API version 2 and plugin compatibility」把 `API_VERSION` 改為 2，並在 `platform/lib/claude/tokens.test.ts` 新增版本斷言。驗證：`platform/lib/claude/auth.test.ts` 斷言 admin、member 可用筆記，finance_partner 與已停用的人 403，撤銷的金鑰讀筆記 401；`npm run test`、`npm run typecheck` 通過。
+- [x] 2.2 照 design「Notes API endpoints」在 `platform/lib/ideas.ts` 新增 `getIdea`、`insertIdea`，新增 `platform/lib/claude/notes.ts`（回傳格式）、`platform/app/api/claude/notes/route.ts`（GET 列出、POST 新增）與 `platform/app/api/claude/notes/[id]/route.ts`（GET 讀單則），都帶 `"ideas"` 區域、資料存取用 `db("user:<id>")`；滿足 claude-ticket-tools「Note API」。驗證：`platform/lib/claude/notes.test.ts` 斷言分類、場次、作者、網址；`npm run typecheck`、`npm run lint` 通過。[after: 1.1, 2.1]
+
+## 3. 筆記頁篩選
+
+- [x] 3.1 照 design「Filter button on the notes page」新增 `platform/components/note-filter.tsx`，修改 `platform/app/(app)/ideas/page.tsx` 讀 `cat`／`show`、用 `filterNotes` 篩、傳選項給篩選按鈕，修改 `platform/components/idea-list.tsx` 支援 `filterShowIds` 與 `composerShowId`；只用 `globals.css` 既有 class；滿足 idea-library「Filter notes by category or show」。驗證：`npm run typecheck`、`npm run lint` 通過；篩選邏輯由 1.1 的單元測試涵蓋。[after: 1.1]
+- [x] 3.2 更新 `platform/components/claude-link.tsx` 說明文字與 `COLLABORATION.md` 第七節，說明連結後也能讓 Claude 查與新增筆記、金鑰只碰得到開發頁與筆記。驗證：`npm run lint` 通過。
+
+## 4. 外掛
+
+- [x] 4.1 照 design「Plugin note tools」與「API version 2 and plugin compatibility」修改 `jokesonme-plugins` 的 `plugins/jokesonme/mcp/jokesonme.mjs`（新增 `list_notes`、`get_note`、`create_note`，`API_VERSION` 改 2，404 非 JSON 錯誤回「平台還沒更新」），更新 `plugin.json` 版本 1.2.0 與說明、`marketplace.json` 說明、`README.md` 用法；滿足 claude-ticket-tools「Plugin tools」。驗證：`jokesonme.test.mjs` 新增：九個工具、`create_note` 描述要求先確認、沒連結不打平台、列表帶篩選參數與輸出格式、新增送出內容、平台 401 轉連結說明、403 轉達原因、平台 404 轉「還沒更新」；外掛測試通過。[after: 2.2]
+
+## 5. 驗證
+
+- [x] 5.1 在 `platform/` 跑 `npm run test`、`npm run test:db`、`npm run typecheck`、`npm run lint`，輸出各寫進檔案再看，全部通過；外掛 repo 跑測試通過。[after: 2.2, 3.1, 3.2, 4.1]
+- [ ] 5.2 本機瀏覽器驗收（需開發用 Supabase，交柏文）：以 `dev-member` 開 `/ideas`，1280px 與 390px 各操作一次篩選分類、篩選場次、清除篩選；設 `JOKESONME_URL=http://localhost:3000` 連結外掛後列出、讀取、新增筆記並在筆記頁看到；撤銷後再列出得到連結說明。[after: 5.1]

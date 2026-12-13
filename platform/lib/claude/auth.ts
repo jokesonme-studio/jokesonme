@@ -1,12 +1,19 @@
+// 最後更新：2026-12-13 16:20（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.5）
+// 修改摘要：新增 checkClaudeArea：筆記端點除了開發頁權限，還要金鑰主人有筆記頁（ideas）權限。
+//
 // /api/claude/* 的身分驗證（change claude-ticket-tools；spec「Key scope and authentication」）。
 // 只認 Authorization: Bearer jk_cl_…，完全不讀 session cookie：瀏覽器登入狀態不能拿來呼叫，
 // 反過來其他頁面與 server action 也不認這把金鑰（它們只讀 cookie），所以金鑰碰不到財務。
-import { checkAccess, type Role, type UserStatus } from "../auth/access.ts";
+// 金鑰能碰的只有開發票與筆記（change notes-claude-tools-and-filter）。
+import { checkAccess, type Area, type Role, type UserStatus } from "../auth/access.ts";
 import { hashSecret, isToken } from "./tokens.ts";
 
 export const NOT_LINKED =
   "還沒連結或連結已被撤銷。請到看我笑話平台「我的」→「連結 Claude」按「產生連結碼」，再跟 Claude 說「連結看我笑話，代碼 jk_link_…」。";
 export const NO_ACCESS = "你沒有開發頁的權限";
+export const NO_NOTES_ACCESS = "你沒有筆記頁的權限";
+const AREA_DENIED: Partial<Record<Area, string>> = { tickets: NO_ACCESS, ideas: NO_NOTES_ACCESS };
 const TOUCH_INTERVAL_MS = 60 * 60 * 1000;
 
 export type ClaudeUser = { id: string; name: string; role: Role; status: UserStatus };
@@ -24,6 +31,12 @@ export function bearerToken(request: Request): string | null {
   const h = request.headers.get("authorization") ?? "";
   const m = /^Bearer\s+(\S+)$/i.exec(h.trim());
   return m ? m[1] : null;
+}
+
+/** 驗證過的金鑰主人要用某個區域（例如筆記 ideas）時再檢查一次，權限一樣走 lib/auth/access.ts。 */
+export function checkClaudeArea(user: ClaudeUser, area: Area): { ok: true } | { ok: false; status: 403; error: string } {
+  if (checkAccess({ id: user.id, role: user.role, status: user.status }, area).ok) return { ok: true };
+  return { ok: false, status: 403, error: AREA_DENIED[area] ?? "你沒有這個頁面的權限" };
 }
 
 export async function authenticateClaude(request: Request, deps: AuthDeps): Promise<AuthResult> {

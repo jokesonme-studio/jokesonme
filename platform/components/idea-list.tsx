@@ -1,3 +1,6 @@
+// 最後更新：2026-12-13 16:45（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.5）
+// 修改摘要：支援筆記頁篩選（filterShowIds）：換到不符合的場次立即移出清單；篩某一場時頂端輸入框直接存到那場。
 "use client";
 // 筆記清單（筆記分頁與演出頁共用；資料表仍叫 ideas。spec idea-library「Assign idea to a show」）。
 // 頂端直接輸入就存（不開面板）；卡片：內容（點了編輯）、作者、時間、一個安靜的演出標籤（點了換演出）。
@@ -28,7 +31,12 @@ export default function IdeaList(props: {
   /** 頂端輸入框（已封存不顯示） */
   composer: boolean;
   me: string;
+  /** 筆記頁有篩選時，哪些演出仍符合條件（null／省略＝沒有篩選）。spec idea-library「Filter notes by category or show」 */
+  filterShowIds?: string[] | null;
+  /** 篩某一場時，頂端輸入框直接存到這場 */
+  composerShowId?: string | null;
 }) {
+  const fits = (showId: string | null) => !props.filterShowIds || (showId !== null && props.filterShowIds.includes(showId));
   const [ideas, patch] = useOptimistic(props.ideas, applyPatch);
   const [, start] = useTransition();
   const [editing, setEditing] = useState<IdeaView | null>(null);
@@ -55,7 +63,7 @@ export default function IdeaList(props: {
   };
   /** 換到某場（null = 不掛演出）；離開目前檢視就從清單移除。 */
   const assign = (i: IdeaView, to: string | null) => {
-    const leaves = props.mode === "inbox" ? to !== null : props.mode === "show" ? to !== props.contextShowId : false;
+    const leaves = props.mode === "inbox" ? to !== null : props.mode === "show" ? to !== props.contextShowId : !fits(to);
     run(
       () => assignIdea(fd({ id: i.id, show_id: to ?? "", from_show_id: i.showId ?? "" })),
       leaves ? { kind: "remove", id: i.id } : { kind: "update", id: i.id, showId: to, showName: showName(to) },
@@ -67,10 +75,10 @@ export default function IdeaList(props: {
       {props.composer ? (
         <Composer
           picker={props.picker}
-          fixedShowId={props.mode === "show" ? props.contextShowId : null}
+          fixedShowId={props.mode === "show" ? props.contextShowId : (props.composerShowId ?? null)}
           onSave={(text, showId) => {
             const temp: IdeaView = { id: `tmp-${Date.now()}`, text, author: props.me, when: new Date().toISOString(), showId, showName: showName(showId), viaLine: false };
-            const stays = props.mode !== "inbox" || showId === null;
+            const stays = (props.mode !== "inbox" || showId === null) && fits(showId);
             run(() => createIdea(fd({ text, show_id: showId ?? "" })), stays ? { kind: "add", idea: temp } : undefined);
           }}
         />

@@ -1,3 +1,7 @@
+// 最後更新：2026-12-13 16:25（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.5）
+// 修改摘要：新增 getIdea（讀單則）與 insertIdea（新增），給 Claude 筆記 API 用。
+//
 // 靈感（spec: idea-library）。群組「#」指令與網頁都會建立；可指派到演出、封存。
 import { db, type Actor } from "./supabase.ts";
 
@@ -11,15 +15,41 @@ type Row = {
   line_messages: { user_id: string; sent_at: string } | null;
 };
 
+const COLUMNS = "id, text, author_user_id, show_id, created_at, archived_at, line_messages(user_id, sent_at)";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function toIdea(r: Row): Idea {
+  return {
+    id: r.id, text: r.text, authorUserId: r.author_user_id, showId: r.show_id, createdAt: r.created_at, archivedAt: r.archived_at,
+    source: r.line_messages ? { userId: r.line_messages.user_id, sentAt: r.line_messages.sent_at } : null,
+  };
+}
+
 export async function listIdeas(actor: Actor, filter: { showId?: string; library?: boolean; archived?: boolean }): Promise<Idea[]> {
-  let q = db(actor).from("ideas").select("id, text, author_user_id, show_id, created_at, archived_at, line_messages(user_id, sent_at)").order("created_at", { ascending: false });
+  let q = db(actor).from("ideas").select(COLUMNS).order("created_at", { ascending: false });
   if (filter.showId) q = q.eq("show_id", filter.showId);
   if (filter.library) q = q.is("show_id", null);
   q = filter.archived ? q.not("archived_at", "is", null) : q.is("archived_at", null);
   const { data, error } = await q.returns<Row[]>();
   if (error) throw new Error(`list ideas: ${error.message}`);
-  return (data ?? []).map((r) => ({
-    id: r.id, text: r.text, authorUserId: r.author_user_id, showId: r.show_id, createdAt: r.created_at, archivedAt: r.archived_at,
-    source: r.line_messages ? { userId: r.line_messages.user_id, sentAt: r.line_messages.sent_at } : null,
-  }));
+  return (data ?? []).map(toIdea);
+}
+
+/** 單則（含已封存）；id 不是 uuid 或找不到都回 null。 */
+export async function getIdea(actor: Actor, id: string): Promise<Idea | null> {
+  if (!UUID_RE.test(id)) return null;
+  const { data, error } = await db(actor).from("ideas").select(COLUMNS).eq("id", id).maybeSingle<Row>();
+  if (error) throw new Error(`get idea: ${error.message}`);
+  return data ? toIdea(data) : null;
+}
+
+/** 新增一則；text 要先檢查過（validateNoteText），showId 要是存在的演出。 */
+export async function insertIdea(actor: Actor, input: { text: string; authorUserId: string; showId: string | null }): Promise<Idea> {
+  const { data, error } = await db(actor)
+    .from("ideas")
+    .insert({ text: input.text, author_user_id: input.authorUserId, show_id: input.showId })
+    .select(COLUMNS)
+    .single<Row>();
+  if (error) throw new Error(`insert idea: ${error.message}`);
+  return toIdea(data);
 }
