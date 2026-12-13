@@ -1,6 +1,6 @@
-// 最後更新：2026-12-13 16:30（台北時間）
-// 誰幫忙的：Claude Code（Claude Opus 5.5）
-// 修改摘要：新增：Claude 筆記 API 回傳格式（分類、場次、作者、網址）的測試。
+// 最後更新：2026-12-14 06:08（台北時間）
+// 誰幫忙的：看笑小柏 worker（Antigravity）
+// 修改摘要：補上已封存且有演出場次時的筆記網址測試。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { noteDetail, noteSummary, noteUrl } from "./notes.ts";
@@ -33,4 +33,5 @@ test("單則：沒有演出是未分演出；從 LINE 來的用 LINE 發話時�
 test("網址：有演出就篩到那場、封存的開已封存", () => {
   assert.equal(noteUrl("http://x", { showId: "s-nov", archivedAt: null }), "http://x/ideas?show=s-nov");
   assert.equal(noteUrl("http://x", { showId: null, archivedAt: "2026-12-01T00:00:00Z" }), "http://x/ideas?v=archived");
+  assert.equal(noteUrl("http://x", { showId: "s-nov", archivedAt: "2026-12-01T00:00:00Z" }), "http://x/ideas?v=archived&show=s-nov");
 });

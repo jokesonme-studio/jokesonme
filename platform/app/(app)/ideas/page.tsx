@@ -1,10 +1,10 @@
-// 最後更新：2026-12-13 16:55（台北時間）
-// 誰幫忙的：T3 Code／Claude（Claude Opus 5.5）
-// 修改摘要：「演出場次」分頁不再塞場次名稱；選了場次後在分頁下方另起一行，用橘色底完整顯示正在看哪一場，附換場次與清除。
+// 最後更新：2026-12-14 06:08（台北時間）
+// 誰幫忙的：看笑小柏 worker（Antigravity）
+// 修改摘要：防呆無效 show 參數不帶入輸入框預設場次，並讓 cat=未分演出 篩選在樂觀更新時正確比對。
 import Link from "next/link";
 import { requirePage } from "@/lib/auth/current";
 import { listIdeas } from "@/lib/ideas";
-import { filterNotes, groupShowOptions, ideasHref, matchingShowIds, noteFilterLabel, noteFilterOptions, parseNoteFilter, type IdeasView } from "@/lib/note-filter";
+import { filterNotes, groupShowOptions, ideasHref, matchingShowIds, NO_SHOW, noteFilterLabel, noteFilterOptions, parseNoteFilter, type IdeasView } from "@/lib/note-filter";
 import { listPerformances, pickableShows, toPickerData } from "@/lib/shows";
 import { listUsers, nameMap } from "@/lib/todos";
 import { todayInTaipei } from "@/lib/dates";
@@ -90,7 +90,8 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
           composer={mode !== "archived"}
           me={displayName(me)}
           filterShowIds={matchingShowIds(filter, shows)}
-          composerShowId={filter?.kind === "show" ? filter.showId : null}
+          filterMatchesNoShow={filter?.kind === "category" && filter.category === NO_SHOW}
+          composerShowId={filter?.kind === "show" && showsById.has(filter.showId) ? filter.showId : null}
           emptyText={
             filter ? <>沒有符合「{label}」的筆記。<br /><Link href={ideasHref({ view: mode })}>清除，看全部筆記</Link></>
             : mode === "archived" ? "沒有封存的筆記" : <>還沒有筆記。<br />在上面直接寫，或在群組打「/筆記 內容」。</>

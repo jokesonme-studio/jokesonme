@@ -1,6 +1,6 @@
-// 最後更新：2026-12-13 16:45（台北時間）
-// 誰幫忙的：Claude Code（Claude Opus 5.5）
-// 修改摘要：支援筆記頁篩選（filterShowIds）：換到不符合的場次立即移出清單；篩某一場時頂端輸入框直接存到那場。
+// 最後更新：2026-12-14 06:08（台北時間）
+// 誰幫忙的：看笑小柏 worker（Antigravity）
+// 修改摘要：支援篩選條件為「未分演出」時，樂觀新增或取消場次仍留在清單內。
 "use client";
 // 筆記清單（筆記分頁與演出頁共用；資料表仍叫 ideas。spec idea-library「Assign idea to a show」）。
 // 頂端直接輸入就存（不開面板）；卡片：內容（點了編輯）、作者、時間、一個安靜的演出標籤（點了換演出）。
@@ -33,10 +33,13 @@ export default function IdeaList(props: {
   me: string;
   /** 筆記頁有篩選時，哪些演出仍符合條件（null／省略＝沒有篩選）。spec idea-library「Filter notes by category or show」 */
   filterShowIds?: string[] | null;
+  /** 篩選條件為「未分演出」時，沒有演出的筆記算符合條件 */
+  filterMatchesNoShow?: boolean;
   /** 篩某一場時，頂端輸入框直接存到這場 */
   composerShowId?: string | null;
 }) {
-  const fits = (showId: string | null) => !props.filterShowIds || (showId !== null && props.filterShowIds.includes(showId));
+  const fits = (showId: string | null) =>
+    !props.filterShowIds || (showId === null ? !!props.filterMatchesNoShow : props.filterShowIds.includes(showId));
   const [ideas, patch] = useOptimistic(props.ideas, applyPatch);
   const [, start] = useTransition();
   const [editing, setEditing] = useState<IdeaView | null>(null);

@@ -8,11 +8,11 @@ While a condition is active the 「演出場次」 tab SHALL be selected and kee
 
 ##### Example: filtering
 
-| Notes in 「全部」 | Choice in 「演出場次」 | Cards shown | 「演出場次」 tab reads |
-| ----------------- | ---------------------- | ----------- | ---------------------- |
-| A on 「第 2 季 11 月號」 (看我笑話), B on 「現代問題維修中心 3」, C without show | 看我笑話 → 這類全部 | A | 看我笑話 |
-| same | 「現代問題維修中心 3」 | B | 現代問題維修中心 3 |
-| same | 看全部筆記 | A, B, C | 演出場次 |
+| Notes in 「全部」 | Choice in 「演出場次」 | Cards shown | Highlighted line below tabs |
+| ----------------- | ---------------------- | ----------- | --------------------------- |
+| A on 「第 2 季 11 月號」 (看我笑話), B on 「現代問題維修中心 3」, C without show | 看我笑話 → 這類全部 | A | 看我笑話（這類全部）的筆記 |
+| same | 「現代問題維修中心 3」 | B | 現代問題維修中心 3的筆記 |
+| same | 看全部筆記 | A, B, C | (none) |
 
 ##### Example: dialog groups
 
@@ -24,7 +24,7 @@ While a condition is active the 「演出場次」 tab SHALL be selected and kee
 #### Scenario: Pick a show on a phone and clear
 
 - **WHEN** a member on a 390px-wide screen presses 「演出場次」, chooses 「第 2 季 11 月號」, then opens 「演出場次」 again and presses 「看全部筆記」
-- **THEN** the dialog opens, the list then shows only that show's notes with the tab reading 「第 2 季 11 月號」, and finally every non-archived note shows again with the tab reading 「演出場次」
+- **THEN** the dialog opens, the list then shows only that show's notes with the 「演出場次」 tab selected and the highlighted line below showing 「第 2 季 11 月號」, and finally every non-archived note shows again with the highlighted line gone and the 「全部」 tab selected
 
 #### Scenario: Close without choosing
 
