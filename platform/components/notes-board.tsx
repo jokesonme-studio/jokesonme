@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 15:32（台北時間）
-// 誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
-// 修改摘要：第十一輪：手機只留右下角懸浮「＋」（工具列「＋」只在桌機出現），各自畫面上只有一顆新增鈕；按「＋」或 N 先在畫面中央跳出「新增筆記到哪個分類？」（NewNoteCategoryPicker，選好分類／場次或新增分類後才開筆記畫面，取消不建筆記；有沒存上去的新增草稿時照舊直接還原）；筆記畫面左下角的分類視窗（NoteCategoryDrawer）手機桌機一律置中，打開前先讓輸入框失焦收鍵盤。第十輪（Google Keep 體驗）：詳情視窗與新增／編輯表單合併成一個 Keep 式畫面（NoteKeepSheet：手機全螢幕、桌機置中）：點開預設閱讀、點內文就地切成和閱讀同字級的「標題＋內文」兩欄（游標落在點到的字、閱讀位置不跳）、新增直接編輯、已封存唯讀；頂部 ← 返回＋淡色儲存狀態＋封存／還原 icon；底部純 icon 列（分類 icon＋小 chip、已編輯時間、字數、⋮ 更多），分類選單收進底部抽屜（NoteCategoryDrawer）；容器跟著 visualViewport 縮放，鍵盤彈出時底部列貼在鍵盤上方；拿掉手機選場次二級頁。第九輪：自訂分類、自動儲存帶 userId。第八輪以前：見 git 紀錄。
+// 最後更新：2026-12-15 00:53（台北時間）
+// 誰幫忙的：T3 Code／Claude（Claude Opus 5.5）
+// 修改摘要：第十二輪：手機按「上一頁」只關掉筆記畫面／選分類視窗（照樣立刻存）並回到筆記首頁，不再直接離開頁面（useBackClose：打開時推一筆同網址歷史紀錄，用 ← 關掉時退掉）。第十一輪：手機只留右下角懸浮「＋」（工具列「＋」只在桌機出現），各自畫面上只有一顆新增鈕；按「＋」或 N 先在畫面中央跳出「新增筆記到哪個分類？」（NewNoteCategoryPicker，選好分類／場次或新增分類後才開筆記畫面，取消不建筆記；有沒存上去的新增草稿時照舊直接還原）；筆記畫面左下角的分類視窗（NoteCategoryDrawer）手機桌機一律置中，打開前先讓輸入框失焦收鍵盤。第十輪（Google Keep 體驗）：詳情視窗與新增／編輯表單合併成一個 Keep 式畫面（NoteKeepSheet：手機全螢幕、桌機置中）：點開預設閱讀、點內文就地切成和閱讀同字級的「標題＋內文」兩欄（游標落在點到的字、閱讀位置不跳）、新增直接編輯、已封存唯讀；頂部 ← 返回＋淡色儲存狀態＋封存／還原 icon；底部純 icon 列（分類 icon＋小 chip、已編輯時間、字數、⋮ 更多），分類選單收進底部抽屜（NoteCategoryDrawer）；容器跟著 visualViewport 縮放，鍵盤彈出時底部列貼在鍵盤上方；拿掉手機選場次二級頁。第九輪：自訂分類、自動儲存帶 userId。第八輪以前：見 git 紀錄。
 "use client";
 
 import Link from "next/link";
@@ -316,6 +316,40 @@ function useEscapeClose(open: boolean, onClose: () => void) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
+}
+
+const BACK_CLOSE_MARK = "jkNoteSheet";
+
+/**
+ * 手機「上一頁」關掉畫面：打開時多推一筆同網址的歷史紀錄，按上一頁只關掉畫面、留在筆記首頁；
+ * 用 ←／Esc／點遮罩關掉時，把這筆紀錄退掉，歷史不會越疊越多。
+ */
+function useBackClose(open: boolean, onBack: () => void) {
+  const pushed = useRef(false);
+  const onBackRef = useRef(onBack);
+  useEffect(() => {
+    onBackRef.current = onBack;
+  });
+  useEffect(() => {
+    if (!open) {
+      if (pushed.current) {
+        pushed.current = false;
+        if (window.history.state?.[BACK_CLOSE_MARK]) window.history.back();
+      }
+      return;
+    }
+    if (!pushed.current) {
+      window.history.pushState({ [BACK_CLOSE_MARK]: true }, "", window.location.href);
+      pushed.current = true;
+    }
+    const onPop = () => {
+      if (!pushed.current || window.history.state?.[BACK_CLOSE_MARK]) return;
+      pushed.current = false;
+      onBackRef.current();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [open]);
 }
 
 function fdOf(o: Record<string, string>) {
@@ -791,6 +825,13 @@ export default function NotesBoard(props: {
       }
     });
   };
+
+  // 手機按「上一頁」：先關掉最上層的筆記畫面／選分類視窗（照樣立刻存），回到筆記首頁，不會直接離開頁面
+  useBackClose(picking || !!form || !!selectedNote, () => {
+    if (form) closeForm();
+    else if (selectedNote) closeDetail();
+    else setPicking(false);
+  });
 
   const archiveFromForm = () => {
     const session = form;

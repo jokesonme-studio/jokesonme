@@ -1,7 +1,7 @@
 <!--
-最後更新：2026-12-14 15:32（台北時間）
-誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
-修改摘要：第十一輪：新增筆記鈕各畫面只留一顆（手機懸浮、桌機工具列）；按「＋」先跳置中分類視窗再開筆記；筆記畫面的分類視窗改為手機桌機一律置中。第十輪：新增「Keep-style note screen」（點開預設閱讀、點內文就地編輯、底部純 icon 列與分類 icon 抽屜、visualViewport 鍵盤浮動），詳情／表單相關敘述改成同一個筆記畫面。前一版：第八輪＋審查補修＋自訂分類（分類、篩選與排序、自動儲存、/api/notes/autosave 規則）。
+最後更新：2026-12-15 01:10（台北時間）
+誰幫忙的：T3 Code／Claude（Claude Opus 5.5）
+修改摘要：第十二輪：瀏覽器／手機「上一頁」先關掉筆記畫面或選分類視窗（照樣立刻存）、留在筆記頁。第十一輪：新增筆記鈕各畫面只留一顆（手機懸浮、桌機工具列）；按「＋」先跳置中分類視窗再開筆記；筆記畫面的分類視窗改為手機桌機一律置中。第十輪：新增「Keep-style note screen」（點開預設閱讀、點內文就地編輯、底部純 icon 列與分類 icon 抽屜、visualViewport 鍵盤浮動），詳情／表單相關敘述改成同一個筆記畫面。前一版：第八輪＋審查補修＋自訂分類（分類、篩選與排序、自動儲存、/api/notes/autosave 規則）。
 -->
 ## ADDED Requirements
 
@@ -59,6 +59,7 @@ Opening a note SHALL use one screen modelled on Google Keep, keeping the site's 
 - 「＋」 (or N) SHALL first open a category window in the centre of the screen titled 「新增筆記到哪個分類？」 with the same list as the category window below. Choosing a category (or, under 演出筆記, a show; or adding a category with 「＋ 新增分類」) SHALL close it and open a new note already editing with the title focused and that category or show applied. Closing it (×, the backdrop or Esc) SHALL create nothing. When an unsaved new-note draft can be restored, 「＋」 SHALL reopen that draft with its own category instead. An archived note SHALL open read-only; tapping its text SHALL NOT edit.
 - The bottom bar SHALL hold icon-only buttons (each with `aria-label` and `title`, at least 44×44 px): a category icon, a small chip naming the current category or show, a quiet created／edited time, a character count above 3,500 characters, and ⋮ (author and times, 完成編輯 back to reading, archive). The category list SHALL NOT stay on screen: the category icon (or the chip) SHALL open a category window centred on the screen on phones and desktop alike (never a bottom sheet; margins all round, at most min(80dvh, 560px) tall and scrolling inside, closed by ×, the backdrop or Esc; any text field is blurred first so the phone keyboard closes) with 演出筆記 (this year's shows and an other-years dialog), 看笑營運, every custom category, 未分類筆記 and 「＋ 新增分類」; a choice SHALL apply and autosave at once.
 - The screen SHALL follow `window.visualViewport` (`resize` and `scroll`), sizing itself to the visible area, so when the on-screen keyboard opens the top bar stays at the top, the note scrolls in between with the caret line kept visible, and the bottom bar sits directly above the keyboard. Without `visualViewport` the screen SHALL fall back to the full viewport height.
+- The browser's or phone's Back SHALL close the open note screen (saving at once, as ← does) or the 「新增筆記到哪個分類？」 window and stay on the notes page with its filter, instead of leaving the page; closing with ←, Esc, the backdrop or archive SHALL NOT leave an extra history entry behind, so Back with nothing open still goes to the previous page.
 - The restored-draft notice, the conflict notice with 「用這裡的內容覆蓋」, the 7-second 「已封存・復原」 bar, focus trapping with an inert background, and the shortcuts N, /, ⌘／Ctrl＋Enter (close) and Esc SHALL keep working.
 
 #### Scenario: Read first, then edit in place
@@ -80,6 +81,11 @@ Opening a note SHALL use one screen modelled on Google Keep, keeping the site's 
 
 - **WHEN** a member on a phone taps the only 「＋」 (floating at the bottom right) and chooses 看笑營運 in the centred window
 - **THEN** a new note opens for editing with the title focused and the chip showing 看笑營運; pressing Esc in the window instead would have created nothing
+
+#### Scenario: Phone Back returns to the notes page
+
+- **WHEN** a member on a phone opens a note from 看笑營運, edits its text, and presses the phone's Back
+- **THEN** the note screen closes, the edit is saved, and the member is on the notes page still filtered to 看笑營運 instead of the previous site page; pressing Back again goes to that previous page
 
 ---
 ### Requirement: Note autosave

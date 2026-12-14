@@ -1,7 +1,7 @@
 <!--
-最後更新：2026-12-14 15:32（台北時間）
-誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
-修改摘要：新增 3.7（第十一輪：單一新增鈕、按＋先選分類、分類視窗置中）。前一版：新增 3.6（第十輪 Keep 式筆記畫面）。
+最後更新：2026-12-15 01:10（台北時間）
+誰幫忙的：T3 Code／Claude（Claude Opus 5.5）
+修改摘要：新增 3.8（第十二輪：手機上一頁關掉筆記畫面、回到筆記頁）。前一版：新增 3.7（第十一輪：單一新增鈕、按＋先選分類、分類視窗置中）。前一版：新增 3.6（第十輪 Keep 式筆記畫面）。
 -->
 ## 1. 純函式
 
@@ -21,6 +21,7 @@
 - [x] 3.5 [after: 3.4] （審查補修）照 design「Note autosave API」：請求帶 `userId`、不符回 401；財務夥伴 403；`showId` 必須是演出、23503／23514 轉 400；newId 撞 id 不再 force；已封存回 gone；Content-Type 嚴格比對、沒有 Sec-Fetch-Site 時比對 Origin；500 不透出資料庫錯誤。處理邏輯抽到 `platform/lib/note-autosave-api.ts`。滿足 idea-library「Note autosave API」。驗證：`platform/lib/note-autosave-api.test.ts`、`platform/lib/ideas.test.ts`、`note-autosave.test.ts`（401 停止重試、草稿保留）。
 - [x] 3.6 [after: 4.2] （第十輪）照 idea-library「Keep-style note screen」把詳情視窗與筆記表單合併成 `NoteKeepSheet`：點開預設閱讀、點內文就地切成標題＋內文欄（游標落在點到的字）、底部純 icon 列（分類 icon＋chip 開 `NoteCategoryDrawer`、⋮）、頂部 ← 與封存 icon、`useVisualViewport` 寫 `--vv-top`／`--vv-height` 讓底部列貼在鍵盤上方；拿掉手機選場次二級頁。驗證：預覽站 Playwright 390／1280 實測（含模擬 visualViewport 縮成 420px）；`npm run lint`、`npm run build` 通過。
 - [x] 3.7 [after: 3.6] （第十一輪）手機只留右下懸浮「＋」（工具列「＋」加 `desk-only`），桌機只留工具列「＋」；按「＋」或 N 先開置中的 `NewNoteCategoryPicker`（「新增筆記到哪個分類？」，選分類／場次／新增分類後才開筆記，取消不建筆記；有可還原的新增草稿照舊直接還原）；`NoteCategoryDrawer`（`.keep-cat`）手機桌機一律置中，打開前先讓輸入框失焦。滿足 idea-library「Keep-style note screen」「Idea library page」。驗證：預覽站 Playwright 390／1280 量測按鈕數與視窗 boundingBox；`npm run lint`、`npm run build` 通過。
+- [x] 3.8 [after: 3.7] （第十二輪）照 idea-library「Keep-style note screen」：`notes-board.tsx` 新增 `useBackClose`，筆記畫面或選分類視窗打開時推一筆同網址的歷史紀錄（`jkNoteSheet`），瀏覽器／手機上一頁只關畫面（照 ← 立刻存）並留在原本的篩選；用 ←、Esc、遮罩、封存關掉時退掉那筆紀錄。驗證：預覽站 Playwright 390／1280 共 26 項（選分類視窗、新增中、編輯中、篩選中、分類視窗開著、已封存筆記按上一頁；開關多次不疊歷史；沒開筆記時上一頁照常離開）；`npm run typecheck`、`npm run lint`、`npm run build` 通過。
 
 ## 4. 資料庫與自訂分類
 
