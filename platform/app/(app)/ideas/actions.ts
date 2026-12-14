@@ -1,12 +1,12 @@
-// 最後更新：2026-12-14 07:54（台北時間）
+// 最後更新：2026-12-14 08:10（台北時間）
 // 誰幫忙的：看笑小柏 worker（Antigravity）
-// 修改摘要：筆記新增、編輯與指派動作支援非演出分類（category）與縮圖網址（image_url），指派演出時自動清空非演出分類。
+// 修改摘要：移除縮圖欄位寫入，非演出分類改為僅接受「看笑營運」。
 "use server";
 // 靈感的寫入（spec: Assign idea to a show）。
 import { revalidatePath } from "next/cache";
 import { requireAction } from "@/lib/auth/current";
 import { db } from "@/lib/supabase";
-import { isExtraNoteCategory, validateNoteImageUrl, validateNoteText } from "@/lib/note-filter";
+import { isExtraNoteCategory, validateNoteText } from "@/lib/note-filter";
 
 const str = (fd: FormData, k: string) => (typeof fd.get(k) === "string" ? String(fd.get(k)).trim() : "");
 
@@ -23,14 +23,11 @@ export async function createIdea(fd: FormData) {
   const showId = str(fd, "show_id") || null;
   const rawCategory = str(fd, "category");
   const category = showId ? null : (isExtraNoteCategory(rawCategory) ? rawCategory : null);
-  const imgCheck = validateNoteImageUrl(str(fd, "image_url"));
-  if (!imgCheck.ok) throw new Error(imgCheck.error);
   const { error } = await db(`user:${me.id}`).from("ideas").insert({
     text: textCheck.value,
     author_user_id: me.id,
     show_id: showId,
     category,
-    image_url: imgCheck.value,
   });
   if (error) throw new Error(error.message);
   refresh([showId]);
@@ -42,11 +39,6 @@ export async function updateIdea(fd: FormData) {
   const textCheck = validateNoteText(str(fd, "text"));
   if (!textCheck.ok) throw new Error(textCheck.error);
   const patch: Record<string, string | null> = { text: textCheck.value };
-  if (fd.has("image_url")) {
-    const imgCheck = validateNoteImageUrl(str(fd, "image_url"));
-    if (!imgCheck.ok) throw new Error(imgCheck.error);
-    patch.image_url = imgCheck.value;
-  }
   if (fd.has("set_scope")) {
     const showId = str(fd, "show_id") || null;
     const rawCategory = str(fd, "category");

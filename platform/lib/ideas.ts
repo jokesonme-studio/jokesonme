@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 07:50（台北時間）
+// 最後更新：2026-12-14 08:08（台北時間）
 // 誰幫忙的：看笑小柏 worker（Antigravity）
-// 修改摘要：擴充 Idea 模型支援非演出分類（category）、縮圖網址（imageUrl）與最後更新時間（updatedAt）。
+// 修改摘要：移除 imageUrl 欄位，保留非演出分類（看笑營運）與最後更新時間（updatedAt）。
 //
 // 靈感（spec: idea-library）。群組「#」指令與網頁都會建立；可指派到演出、分類、封存。
 import { db, type Actor } from "./supabase.ts";
@@ -12,7 +12,6 @@ export type Idea = {
   authorUserId: string | null;
   showId: string | null;
   category: ExtraNoteCategory | null;
-  imageUrl: string | null;
   createdAt: string;
   updatedAt: string;
   archivedAt: string | null;
@@ -25,14 +24,13 @@ type Row = {
   author_user_id: string | null;
   show_id: string | null;
   category: string | null;
-  image_url: string | null;
   created_at: string;
   updated_at: string;
   archived_at: string | null;
   line_messages: { user_id: string; sent_at: string } | null;
 };
 
-const COLUMNS = "id, text, author_user_id, show_id, category, image_url, created_at, updated_at, archived_at, line_messages(user_id, sent_at)";
+const COLUMNS = "id, text, author_user_id, show_id, category, created_at, updated_at, archived_at, line_messages(user_id, sent_at)";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function toIdea(r: Row): Idea {
@@ -42,7 +40,6 @@ function toIdea(r: Row): Idea {
     authorUserId: r.author_user_id,
     showId: r.show_id,
     category: isExtraNoteCategory(r.category) ? r.category : null,
-    imageUrl: r.image_url ?? null,
     createdAt: r.created_at,
     updatedAt: r.updated_at ?? r.created_at,
     archivedAt: r.archived_at,
@@ -71,7 +68,7 @@ export async function getIdea(actor: Actor, id: string): Promise<Idea | null> {
 /** 新增一則；text 要先檢查過（validateNoteText），showId 要是存在的演出。 */
 export async function insertIdea(
   actor: Actor,
-  input: { text: string; authorUserId: string; showId: string | null; category?: ExtraNoteCategory | null; imageUrl?: string | null },
+  input: { text: string; authorUserId: string; showId: string | null; category?: ExtraNoteCategory | null },
 ): Promise<Idea> {
   const category = input.showId ? null : (input.category ?? null);
   const { data, error } = await db(actor)
@@ -81,7 +78,6 @@ export async function insertIdea(
       author_user_id: input.authorUserId,
       show_id: input.showId,
       category,
-      image_url: input.imageUrl ?? null,
     })
     .select(COLUMNS)
     .single<Row>();

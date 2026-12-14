@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 08:06（台北時間）
+// 最後更新：2026-12-14 08:16（台北時間）
 // 誰幫忙的：看笑小柏 worker（Antigravity）
-// 修改摘要：同步 Idea 新增欄位（category、imageUrl、updatedAt）並補上非演出分類筆記網址測試。
+// 修改摘要：移除 imageUrl 並更新非演出分類測試為「看笑營運」。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { noteDetail, noteSummary, noteUrl } from "./notes.ts";
@@ -15,7 +15,6 @@ const idea = (o: Partial<Idea> = {}): Idea => ({
   authorUserId: "U_bw",
   showId: "s-nov",
   category: null,
-  imageUrl: null,
   createdAt: "2026-12-01T02:00:00Z",
   updatedAt: "2026-12-01T02:00:00Z",
   archivedAt: null,
@@ -42,7 +41,7 @@ test("單則：沒有演出是未分演出；從 LINE 來的用 LINE 發話時�
 
 test("網址：有演出就篩到那場、有非演出分類篩分類、封存的開已封存", () => {
   assert.equal(noteUrl("http://x", { showId: "s-nov", archivedAt: null }), "http://x/ideas?show=s-nov");
-  assert.equal(noteUrl("http://x", { showId: null, category: "廠商資訊", archivedAt: null }), "http://x/ideas?cat=%E5%BB%A0%E5%95%86%E8%B3%87%E8%A8%8A");
+  assert.equal(noteUrl("http://x", { showId: null, category: "看笑營運", archivedAt: null }), "http://x/ideas?cat=%E7%9C%8B%E7%AC%91%E7%87%9F%E9%81%8B");
   assert.equal(noteUrl("http://x", { showId: null, archivedAt: "2026-12-01T00:00:00Z" }), "http://x/ideas?v=archived");
   assert.equal(noteUrl("http://x", { showId: "s-nov", archivedAt: "2026-12-01T00:00:00Z" }), "http://x/ideas?v=archived&show=s-nov");
 });

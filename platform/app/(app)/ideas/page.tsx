@@ -1,16 +1,16 @@
-// 最後更新：2026-12-14 08:02（台北時間）
+// 最後更新：2026-12-14 08:13（台北時間）
 // 誰幫忙的：看笑小柏 worker（Antigravity）
-// 修改摘要：筆記頁大改版：預設顯示所有未關聯演出筆記，串接搜尋、漏斗篩選（含非演出分類與演出兩段式篩選）、排序與 Google Keep 瀑布流卡片／列表檢視。
+// 修改摘要：配合第二輪調整：預設顯示一般未關聯演出筆記、提供「看笑營運」與「演出筆記（全部場次最新在前）」層次、並支援「最近演出」自動展開全部分區。
 import Link from "next/link";
 import { requirePage } from "@/lib/auth/current";
 import { listIdeas } from "@/lib/ideas";
 import {
+  allShowOptions,
+  EXTRA_NOTE_CATEGORIES,
   filterNotes,
-  groupShowOptions,
   isExtraNoteCategory,
   matchingShowIds,
   noteFilterLabel,
-  noteFilterOptions,
   parseNoteFilter,
   parseNoteSort,
   type IdeasView,
@@ -23,8 +23,8 @@ import TopBar from "@/components/top-bar";
 import NotesBoard, { type NoteCardItem } from "@/components/notes-board";
 
 // 筆記頁（spec idea-library「Idea library page」；資料表與路徑仍叫 ideas）。
-// 預設顯示所有「未關聯演出」的筆記（含一般未分類、廠商資訊、看我笑話營運）；
-// 篩選條件反映在網址 ?cat=／?show=／?v=／?sort=／?q=，並延續無效 show 參數不帶入新增表單的防呆。
+// 預設顯示未關聯演出（一般未分類）筆記；兩大分類為「看笑營運」與「演出筆記（含全部場次最新在前）」。
+// 若網址指定 sort=nearest_show 且沒有指定 v／cat／show，自動改為全部筆記以顯示三區（尚未演出／已演完／未關聯演出）。
 export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
   const sp = await searchParams;
   const me = await requirePage("ideas", "/ideas");
@@ -44,24 +44,29 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
   const view: IdeasView =
     sp.v === "archived"
       ? "archived"
-      : sp.v === "all" || filter
+      : sp.v === "all" || filter || (sort === "nearest_show" && sp.v !== "inbox")
         ? "all"
         : "inbox";
 
+  const today = todayInTaipei();
   const names = nameMap(users);
   const showNames = new Map(shows.map((s) => [s.id, s.name]));
   const showsById = new Map(shows.map((s) => [s.id, s]));
-  const showSeriesById = Object.fromEntries(shows.map((s) => [s.id, seriesOf(s)]));
+  const showMetaById = Object.fromEntries(
+    shows.map((s) => [s.id, { name: s.name, performanceDate: s.performanceDate, series: seriesOf(s) }]),
+  );
 
-  const unassigned = active.filter((i) => !i.showId);
+  const opsCategory = EXTRA_NOTE_CATEGORIES[0];
+  const unassigned = active.filter((i) => !i.showId && !i.category);
+  const opsCount = active.filter((i) => !i.showId && i.category === opsCategory).length;
+  const showNotesCount = active.filter((i) => !!i.showId).length;
+
   const basePool = view === "archived" ? archived : view === "inbox" ? unassigned : active;
   const list = filterNotes(basePool, filter, showsById);
   const filterLabel = noteFilterLabel(filter, showNames);
 
-  // 篩選彈窗裡的分類與場次筆數：已封存模式統計封存池，其餘統計全部未封存池
   const optionPool = view === "archived" ? archived : active;
-  const options = noteFilterOptions(optionPool, shows);
-  const showGroups = groupShowOptions(options.shows);
+  const allShows = allShowOptions(optionPool, shows);
 
   const notes: NoteCardItem[] = list.map((i) => {
     const show = i.showId ? showsById.get(i.showId) : undefined;
@@ -73,9 +78,9 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
       updatedAt: i.updatedAt,
       showId: i.showId,
       showName: show?.name ?? null,
+      showDate: show?.performanceDate ?? null,
       showSeries: show ? seriesOf(show) : null,
       category: i.showId ? null : i.category,
-      imageUrl: i.imageUrl,
       viaLine: !!i.source,
     };
   });
@@ -96,17 +101,19 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
         }
       />
       <NotesBoard
-        key={`${view}-${filter ? JSON.stringify(filter) : ""}`}
+        key={`${view}-${filter ? JSON.stringify(filter) : ""}-${sort === "nearest_show" ? "ns" : "std"}`}
         notes={notes}
-        picker={toPickerData(pickableShows(shows, todayInTaipei()))}
-        showSeriesById={showSeriesById}
-        showGroups={showGroups}
-        categories={options.categories}
+        picker={toPickerData(pickableShows(shows, today))}
+        showMetaById={showMetaById}
+        allShows={allShows}
         counts={{
           unassigned: unassigned.length,
+          ops: opsCount,
+          showNotes: showNotesCount,
           allActive: active.length,
           archived: archived.length,
         }}
+        today={today}
         view={view}
         filter={filter}
         filterLabel={filterLabel}

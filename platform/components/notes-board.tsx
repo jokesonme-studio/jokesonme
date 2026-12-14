@@ -1,9 +1,10 @@
-// 最後更新：2026-12-14 08:00（台北時間）
+// 最後更新：2026-12-14 08:12（台北時間）
 // 誰幫忙的：看笑小柏 worker（Antigravity）
-// 修改摘要：全新改版筆記頁主元件：支援 Google Keep 瀑布流卡片／列表切換、即時搜尋、漏斗兩段式篩選、排序與詳情／編輯面板。
+// 修改摘要：重構筆記頁互動：搜尋列只留搜尋鈕、下方純 icon 工具列、移除縮圖、階層式分類（看笑營運／演出筆記→各場演出）、「最近演出」三區排序與單行標題字重統一。
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useOptimistic, useState, useSyncExternalStore, useTransition } from "react";
 import { createIdea, setIdeaArchived, updateIdea } from "@/app/(app)/ideas/actions";
 import {
@@ -14,19 +15,20 @@ import ShowPicker, { type PickerData } from "@/components/show-picker";
 import { formatMonthDay, formatTaipeiDateTime } from "@/lib/dates";
 import {
   EXTRA_NOTE_CATEGORIES,
+  groupNotesByNearestShow,
   ideasHref,
   isExtraNoteCategory,
   matchesNoteQuery,
   NO_SHOW,
   NOTE_SORT_OPTIONS,
   parseNoteCard,
+  SHOW_NOTES_CATEGORY,
   sortNotes,
-  type CategoryOption,
   type ExtraNoteCategory,
   type IdeasView,
   type NoteFilter,
   type NoteSort,
-  type ShowGroup,
+  type ShowOption,
 } from "@/lib/note-filter";
 import { SHOW_SERIES, type ShowSeries } from "@/lib/shows";
 
@@ -38,9 +40,9 @@ export type NoteCardItem = {
   updatedAt: string;
   showId: string | null;
   showName: string | null;
+  showDate: string | null;
   showSeries: ShowSeries | null;
   category: ExtraNoteCategory | null;
-  imageUrl: string | null;
   viaLine: boolean;
 };
 
@@ -78,9 +80,9 @@ type Patch =
       text?: string;
       showId?: string | null;
       showName?: string | null;
+      showDate?: string | null;
       showSeries?: ShowSeries | null;
       category?: ExtraNoteCategory | null;
-      imageUrl?: string | null;
       updatedAt?: string;
     }
   | { kind: "remove"; id: string };
@@ -93,9 +95,10 @@ function applyPatch(list: NoteCardItem[], p: Patch): NoteCardItem[] {
       ? {
           ...i,
           ...(p.text !== undefined ? { text: p.text } : {}),
-          ...(p.showId !== undefined ? { showId: p.showId, showName: p.showName ?? null, showSeries: p.showSeries ?? null } : {}),
+          ...(p.showId !== undefined
+            ? { showId: p.showId, showName: p.showName ?? null, showDate: p.showDate ?? null, showSeries: p.showSeries ?? null }
+            : {}),
           ...(p.category !== undefined ? { category: p.category } : {}),
-          ...(p.imageUrl !== undefined ? { imageUrl: p.imageUrl } : {}),
           ...(p.updatedAt !== undefined ? { updatedAt: p.updatedAt } : {}),
         }
       : i,
@@ -122,10 +125,10 @@ function fdOf(o: Record<string, string>) {
 export default function NotesBoard(props: {
   notes: NoteCardItem[];
   picker: PickerData;
-  showSeriesById: Record<string, ShowSeries>;
-  showGroups: ShowGroup[];
-  categories: CategoryOption[];
-  counts: { unassigned: number; allActive: number; archived: number };
+  showMetaById: Record<string, { name: string; performanceDate: string | null; series: ShowSeries }>;
+  allShows: ShowOption[];
+  counts: { unassigned: number; ops: number; showNotes: number; allActive: number; archived: number };
+  today: string;
   view: IdeasView;
   filter: NoteFilter | null;
   filterLabel: string | null;
@@ -136,6 +139,7 @@ export default function NotesBoard(props: {
   composerCategory: ExtraNoteCategory | null;
   me: string;
 }) {
+  const router = useRouter();
   const [notes, patch] = useOptimistic(props.notes, applyPatch);
   const [, start] = useTransition();
   const [query, setQuery] = useState(props.initialQuery);
@@ -157,7 +161,6 @@ export default function NotesBoard(props: {
     for (const cb of viewModeListeners) cb();
   };
 
-  // 即時把排序與搜尋字同步到網址列（不觸發整頁重載）
   const syncUrl = (nextSort: NoteSort, nextQuery: string) => {
     const href = ideasHref({ view: props.view, filter: props.filter, sort: nextSort, q: nextQuery });
     window.history.replaceState(null, "", href);
@@ -169,21 +172,22 @@ export default function NotesBoard(props: {
   };
 
   const handleSortChange = (nextSort: NoteSort) => {
-    setSort(nextSort);
     setSortOpen(false);
+    // 預設篩選（未關聯演出）下選「最近演出」：自動切換為顯示全部筆記（三區都有），並在網址參數反映
+    if (nextSort === "nearest_show" && props.view === "inbox" && !props.filter) {
+      setSort(nextSort);
+      router.push(ideasHref({ view: "all", sort: "nearest_show", q: query }));
+      return;
+    }
+    setSort(nextSort);
     syncUrl(nextSort, query);
   };
 
-  const allShows = useMemo(
-    () => [props.picker.next, ...props.picker.upcoming, ...props.picker.more].filter((s): s is NonNullable<typeof s> => !!s),
-    [props.picker],
-  );
-  const showNameOf = (id: string | null) => (id ? (allShows.find((s) => s.id === id)?.name ?? null) : null);
-
   const fitsCurrentScope = (showId: string | null, category: ExtraNoteCategory | null): boolean => {
-    if (props.view === "inbox" && !props.filter) return showId === null;
+    if (props.view === "inbox" && !props.filter) return showId === null && category === null;
     if (!props.filter) return true;
     if (props.filter.kind === "show") return showId === props.filter.showId;
+    if (props.filter.kind === "shows") return showId !== null;
     if (props.filter.category === NO_SHOW) return showId === null && category === null;
     if (isExtraNoteCategory(props.filter.category)) return showId === null && category === props.filter.category;
     return showId !== null && (props.filterShowIds?.includes(showId) ?? false);
@@ -201,15 +205,23 @@ export default function NotesBoard(props: {
     });
   };
 
-  const visibleNotes = useMemo(() => {
-    const searched = query.trim() ? notes.filter((n) => matchesNoteQuery(n.text, query)) : notes;
-    return sortNotes(searched, sort);
-  }, [notes, query, sort]);
+  const searchedNotes = useMemo(
+    () => (query.trim() ? notes.filter((n) => matchesNoteQuery(n.text, query)) : notes),
+    [notes, query],
+  );
+
+  const visibleNotes = useMemo(() => sortNotes(searchedNotes, sort), [searchedNotes, sort]);
+
+  const nearestSections = useMemo(
+    () => (sort === "nearest_show" ? groupNotesByNearestShow(searchedNotes, props.today) : null),
+    [searchedNotes, sort, props.today],
+  );
 
   const selectedNote = useMemo(() => notes.find((n) => n.id === selectedId) ?? null, [notes, selectedId]);
 
   const sortLabel = NOTE_SORT_OPTIONS.find((o) => o.value === sort)?.label ?? "最近更新";
   const hasNonDefaultFilter = !!props.filter || props.view !== "inbox";
+  const hasNonDefaultSort = sort !== "updated_desc";
 
   const scopeTitle = props.filter
     ? `${props.view === "archived" ? "已封存・" : ""}${props.filterLabel ?? ""}`
@@ -220,7 +232,7 @@ export default function NotesBoard(props: {
         : "未關聯演出";
 
   const countText = query.trim()
-    ? `${scopeTitle}・符合 ${visibleNotes.length} / ${notes.length} 則`
+    ? `${scopeTitle}・符合 ${searchedNotes.length} / ${notes.length} 則`
     : `${scopeTitle}・${notes.length} 則`;
 
   const openDetail = (note: NoteCardItem) => {
@@ -233,10 +245,107 @@ export default function NotesBoard(props: {
     setEditingDetail(false);
   };
 
+  const renderBadge = (note: NoteCardItem) => {
+    if (note.showName) {
+      const label = sort === "nearest_show" && note.showDate ? `${formatMonthDay(note.showDate)}・${note.showName}` : note.showName;
+      return <span className="tag free">{label}</span>;
+    }
+    if (note.category) return <span className="tag">{note.category}</span>;
+    return null;
+  };
+
+  const renderCollection = (list: NoteCardItem[]) =>
+    viewMode === "cards" ? (
+      <div className="note-masonry" data-view="cards">
+        {list.map((note) => {
+          const preview = parseNoteCard(note.text);
+          const displayTime = sort === "created_desc" || sort === "created_asc" ? note.createdAt : note.updatedAt;
+          const badge = renderBadge(note);
+          return (
+            <article
+              key={note.id}
+              className="note-card"
+              role="button"
+              tabIndex={0}
+              onClick={() => openDetail(note)}
+              onKeyDown={(e) => {
+                if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+                  e.preventDefault();
+                  openDetail(note);
+                }
+              }}
+            >
+              <div className="note-card-content">
+                {preview.title ? <h3 className="note-card-title">{preview.title}</h3> : null}
+                {preview.body ? (
+                  <p className={preview.title ? "note-card-body" : "note-card-lead"}>{preview.body}</p>
+                ) : null}
+              </div>
+              <div className="note-card-foot">
+                {badge || note.viaLine ? (
+                  <div className="note-card-badges">
+                    {badge}
+                    {note.viaLine ? <span className="tag">LINE</span> : null}
+                  </div>
+                ) : null}
+                <div className="note-card-meta">
+                  <span>{note.author}</span>
+                  <span>{formatTaipeiDateTime(displayTime)}</span>
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    ) : (
+      <div className="note-list-view" data-view="list">
+        {list.map((note) => {
+          const preview = parseNoteCard(note.text);
+          const displayTime = sort === "created_desc" || sort === "created_asc" ? note.createdAt : note.updatedAt;
+          const badge = renderBadge(note);
+          return (
+            <article
+              key={note.id}
+              className="note-list-row"
+              role="button"
+              tabIndex={0}
+              onClick={() => openDetail(note)}
+              onKeyDown={(e) => {
+                if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+                  e.preventDefault();
+                  openDetail(note);
+                }
+              }}
+            >
+              <div className="note-list-main">
+                {preview.title ? <h3 className="note-list-title">{preview.title}</h3> : null}
+                {preview.body ? (
+                  <p className={preview.title ? "note-list-excerpt" : "note-list-title"}>{preview.body}</p>
+                ) : null}
+                <div className="meta">
+                  {badge}
+                  {note.viaLine ? <span className="tag">LINE</span> : null}
+                  <span>{note.author}</span>
+                  <span>{formatTaipeiDateTime(displayTime)}</span>
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    );
+
   return (
     <div className="notes-board">
-      {/* 頂部搜尋列＋篩選漏斗 */}
-      <div className="notes-search-row">
+      {/* 頂部搜尋列：右邊只放一顆「搜尋」按鈕 */}
+      <form
+        className="notes-search-row"
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          syncUrl(sort, query);
+        }}
+      >
         <div className="notes-search">
           <IconSearch className="notes-search-icon" />
           <input
@@ -252,39 +361,44 @@ export default function NotesBoard(props: {
               className="notes-search-clear"
               onClick={() => handleQueryChange("")}
               aria-label="清除搜尋"
+              title="清除搜尋"
             >
               <IconClose />
             </button>
           ) : null}
         </div>
-        <button
-          type="button"
-          className={`icon-btn notes-filter-btn${hasNonDefaultFilter ? " active" : ""}`}
-          onClick={() => setFilterOpen(true)}
-          aria-label={hasNonDefaultFilter ? `篩選筆記（目前：${scopeTitle}）` : "篩選筆記（目前：未關聯演出）"}
-          aria-haspopup="dialog"
-          title="篩選分類與演出"
-        >
-          <IconFilter />
-          {hasNonDefaultFilter ? <span className="notes-filter-dot" aria-hidden="true" /> : null}
-        </button>
-      </div>
+        <button type="submit" className="btn btn-primary notes-search-submit">搜尋</button>
+      </form>
 
-      {/* 工具列：筆數摘要在左，排序、卡片／列表切換、新增在右 */}
+      {/* 搜尋列下方工具列：左邊狀態文字，右邊純 icon 按鈕（漏斗、排序｜卡片／列表｜橘色圓形＋） */}
       <div className="notes-toolbar">
         <span className="notes-count" aria-live="polite">{countText}</span>
         <div className="notes-toolbar-actions">
           <button
             type="button"
-            className="notes-tool-pill"
-            onClick={() => setSortOpen(true)}
+            className={`icon-btn notes-icon-tool${hasNonDefaultFilter ? " active" : ""}`}
+            onClick={() => setFilterOpen(true)}
+            aria-label={hasNonDefaultFilter ? `篩選筆記（目前：${scopeTitle}）` : "篩選筆記（目前：未關聯演出）"}
             aria-haspopup="dialog"
-            aria-label={`排序：${sortLabel}`}
+            title={hasNonDefaultFilter ? `篩選：${scopeTitle}` : "篩選分類與演出"}
+          >
+            <IconFilter />
+            {hasNonDefaultFilter ? <span className="notes-tool-dot" aria-hidden="true" /> : null}
+          </button>
+
+          <button
+            type="button"
+            className={`icon-btn notes-icon-tool${hasNonDefaultSort ? " active" : ""}`}
+            onClick={() => setSortOpen(true)}
+            aria-label={`排序方式（目前：${sortLabel}）`}
+            aria-haspopup="dialog"
             title={`排序：${sortLabel}`}
           >
             <IconSort />
-            <span className="desk-only">{sortLabel}</span>
+            {hasNonDefaultSort ? <span className="notes-tool-dot" aria-hidden="true" /> : null}
           </button>
+
+          <span className="notes-toolbar-sep" aria-hidden="true" />
 
           <div className="notes-view-toggle" role="group" aria-label="檢視方式">
             <button
@@ -310,16 +424,18 @@ export default function NotesBoard(props: {
           </div>
 
           {props.view !== "archived" ? (
-            <button
-              type="button"
-              className="notes-add-btn"
-              onClick={() => setCreating(true)}
-              aria-label="新增筆記"
-              title="新增筆記"
-            >
-              <IconPlus />
-              <span className="desk-only">新增</span>
-            </button>
+            <>
+              <span className="notes-toolbar-sep" aria-hidden="true" />
+              <button
+                type="button"
+                className="notes-add-btn"
+                onClick={() => setCreating(true)}
+                aria-label="新增筆記"
+                title="新增筆記"
+              >
+                <IconPlus />
+              </button>
+            </>
           ) : null}
         </div>
       </div>
@@ -339,22 +455,22 @@ export default function NotesBoard(props: {
                 的筆記
               </>
             ) : props.view === "all" ? (
-              <><b>全部筆記</b>（含所有演出與分類）</>
+              <><b>全部筆記</b>{sort === "nearest_show" ? "（依最近演出分區）" : "（含演出與營運）"}</>
             ) : (
               <>的筆記</>
             )}
           </p>
           <span className="note-filter-actions">
             <button type="button" className="notes-banner-btn" onClick={() => setFilterOpen(true)}>換篩選</button>
-            <Link href={ideasHref({ sort, q: query })}>回預設</Link>
+            <Link href={ideasHref({ q: query })}>回預設</Link>
           </span>
         </div>
       ) : null}
 
       {error ? <div className="notice" role="alert">{error}</div> : null}
 
-      {/* 空狀態 */}
-      {visibleNotes.length === 0 ? (
+      {/* 空狀態或筆記清單 */}
+      {searchedNotes.length === 0 ? (
         <div className="empty notes-empty">
           {query.trim() ? (
             <>
@@ -364,7 +480,7 @@ export default function NotesBoard(props: {
           ) : props.filter ? (
             <>
               沒有符合「{props.filterLabel}」的筆記。<br />
-              <Link href={ideasHref({ sort })} className="notes-empty-link">回到未關聯演出</Link>
+              <Link href={ideasHref()} className="notes-empty-link">回到未關聯演出</Link>
             </>
           ) : props.view === "archived" ? (
             "沒有封存的筆記。"
@@ -375,97 +491,23 @@ export default function NotesBoard(props: {
             </>
           )}
         </div>
-      ) : viewMode === "cards" ? (
-        /* Google Keep 式瀑布流卡片 */
-        <div className="note-masonry" data-view="cards">
-          {visibleNotes.map((note) => {
-            const preview = parseNoteCard(note.text, note.imageUrl);
-            const displayTime = sort === "updated_desc" ? note.updatedAt : note.createdAt;
-            const badge = note.showName ?? note.category;
-            return (
-              <article
-                key={note.id}
-                className="note-card"
-                role="button"
-                tabIndex={0}
-                onClick={() => openDetail(note)}
-                onKeyDown={(e) => {
-                  if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
-                    e.preventDefault();
-                    openDetail(note);
-                  }
-                }}
-              >
-                {preview.thumbnail ? (
-                  <div className="note-card-thumb">
-                    <img src={preview.thumbnail} alt="" loading="lazy" />
-                  </div>
-                ) : null}
-                <div className="note-card-content">
-                  {preview.title ? <h3 className="note-card-title">{preview.title}</h3> : null}
-                  {preview.body ? (
-                    <p className={preview.title ? "note-card-body" : "note-card-lead"}>{preview.body}</p>
-                  ) : null}
-                </div>
-                <div className="note-card-foot">
-                  <div className="note-card-badges">
-                    {badge ? <span className={`tag${note.showId ? " free" : ""}`}>{badge}</span> : null}
-                    {note.viaLine ? <span className="tag">LINE</span> : null}
-                  </div>
-                  <div className="note-card-meta">
-                    <span>{note.author}</span>
-                    <span>{formatTaipeiDateTime(displayTime)}</span>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
+      ) : nearestSections ? (
+        <div className="notes-sections" data-sort="nearest_show">
+          {nearestSections.map((sec) => (
+            <section key={sec.key} className="notes-group" data-section={sec.key} aria-label={sec.title}>
+              <div className="notes-group-head">
+                <h2>{sec.title}</h2>
+                <span>{sec.notes.length} 則</span>
+              </div>
+              {renderCollection(sec.notes)}
+            </section>
+          ))}
         </div>
       ) : (
-        /* 精簡列表檢視 */
-        <div className="note-list-view" data-view="list">
-          {visibleNotes.map((note) => {
-            const preview = parseNoteCard(note.text, note.imageUrl);
-            const displayTime = sort === "updated_desc" ? note.updatedAt : note.createdAt;
-            const badge = note.showName ?? note.category;
-            return (
-              <article
-                key={note.id}
-                className="note-list-row"
-                role="button"
-                tabIndex={0}
-                onClick={() => openDetail(note)}
-                onKeyDown={(e) => {
-                  if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
-                    e.preventDefault();
-                    openDetail(note);
-                  }
-                }}
-              >
-                <div className="note-list-main">
-                  {preview.title ? <h3 className="note-list-title">{preview.title}</h3> : null}
-                  {preview.body ? (
-                    <p className={preview.title ? "note-list-excerpt" : "note-list-title"}>{preview.body}</p>
-                  ) : null}
-                  <div className="meta">
-                    {badge ? <span className={`tag${note.showId ? " free" : ""}`}>{badge}</span> : null}
-                    {note.viaLine ? <span className="tag">LINE</span> : null}
-                    <span>{note.author}</span>
-                    <span>{formatTaipeiDateTime(displayTime)}</span>
-                  </div>
-                </div>
-                {preview.thumbnail ? (
-                  <div className="note-list-thumb">
-                    <img src={preview.thumbnail} alt="" loading="lazy" />
-                  </div>
-                ) : null}
-              </article>
-            );
-          })}
-        </div>
+        renderCollection(visibleNotes)
       )}
 
-      {/* 篩選彈窗（漏斗圖示開啟） */}
+      {/* 篩選彈窗（階層式：未關聯演出／看笑營運／演出筆記→各場演出） */}
       {filterOpen ? (
         <NoteFilterSheet
           view={props.view}
@@ -473,8 +515,7 @@ export default function NotesBoard(props: {
           sort={sort}
           query={query}
           counts={props.counts}
-          categories={props.categories}
-          showGroups={props.showGroups}
+          allShows={props.allShows}
           onClose={() => setFilterOpen(false)}
         />
       ) : null}
@@ -492,13 +533,13 @@ export default function NotesBoard(props: {
           initialText=""
           initialShowId={props.composerShowId}
           initialCategory={props.composerCategory}
-          initialImageUrl=""
           picker={props.picker}
           onClose={() => setCreating(false)}
-          onSubmit={({ text, showId, category, imageUrl }) => {
+          onSubmit={({ text, showId, category }) => {
             setCreating(false);
             const now = new Date().toISOString();
             const normalizedCategory = showId ? null : category;
+            const showMeta = showId ? props.showMetaById[showId] : undefined;
             const temp: NoteCardItem = {
               id: `tmp-${Date.now()}`,
               text,
@@ -506,15 +547,15 @@ export default function NotesBoard(props: {
               createdAt: now,
               updatedAt: now,
               showId,
-              showName: showNameOf(showId),
-              showSeries: showId ? (props.showSeriesById[showId] ?? null) : null,
+              showName: showMeta?.name ?? null,
+              showDate: showMeta?.performanceDate ?? null,
+              showSeries: showMeta?.series ?? null,
               category: normalizedCategory,
-              imageUrl,
               viaLine: false,
             };
             const stays = fitsCurrentScope(showId, normalizedCategory);
             run(
-              () => createIdea(fdOf({ text, show_id: showId ?? "", category: normalizedCategory ?? "", image_url: imageUrl ?? "" })),
+              () => createIdea(fdOf({ text, show_id: showId ?? "", category: normalizedCategory ?? "" })),
               stays ? { kind: "add", note: temp } : undefined,
             );
           }}
@@ -530,7 +571,6 @@ export default function NotesBoard(props: {
             initialText={selectedNote.text}
             initialShowId={selectedNote.showId}
             initialCategory={selectedNote.category}
-            initialImageUrl={selectedNote.imageUrl ?? ""}
             picker={props.picker}
             onClose={() => setEditingDetail(false)}
             onArchive={() => {
@@ -541,10 +581,11 @@ export default function NotesBoard(props: {
                 { kind: "remove", id: target.id },
               );
             }}
-            onSubmit={({ text, showId, category, imageUrl }) => {
+            onSubmit={({ text, showId, category }) => {
               const target = selectedNote;
               setEditingDetail(false);
               const normalizedCategory = showId ? null : category;
+              const showMeta = showId ? props.showMetaById[showId] : undefined;
               const stays = fitsCurrentScope(showId, normalizedCategory);
               if (!stays) closeDetail();
               run(
@@ -557,7 +598,6 @@ export default function NotesBoard(props: {
                       show_id: showId ?? "",
                       from_show_id: target.showId ?? "",
                       category: normalizedCategory ?? "",
-                      image_url: imageUrl ?? "",
                     }),
                   ),
                 stays
@@ -566,10 +606,10 @@ export default function NotesBoard(props: {
                       id: target.id,
                       text,
                       showId,
-                      showName: showNameOf(showId),
-                      showSeries: showId ? (props.showSeriesById[showId] ?? null) : null,
+                      showName: showMeta?.name ?? null,
+                      showDate: showMeta?.performanceDate ?? null,
+                      showSeries: showMeta?.series ?? null,
                       category: normalizedCategory,
-                      imageUrl,
                       updatedAt: new Date().toISOString(),
                     }
                   : { kind: "remove", id: target.id },
@@ -610,34 +650,29 @@ function NoteFilterSheet(props: {
   filter: NoteFilter | null;
   sort: NoteSort;
   query: string;
-  counts: { unassigned: number; allActive: number; archived: number };
-  categories: CategoryOption[];
-  showGroups: ShowGroup[];
+  counts: { unassigned: number; ops: number; showNotes: number; allActive: number; archived: number };
+  allShows: ShowOption[];
   onClose: () => void;
 }) {
   useEscapeClose(true, props.onClose);
 
-  // 預設選中目前篩選所屬的演出分類，否則選第一個有筆記的演出分類
-  const initialSeries: ShowSeries = (() => {
-    if (props.filter?.kind === "category" && (SHOW_SERIES as readonly string[]).includes(props.filter.category)) {
-      return props.filter.category as ShowSeries;
-    }
-    if (props.filter?.kind === "show") {
-      const targetShowId = props.filter.showId;
-      const found = props.showGroups.find((g) => g.shows.some((s) => s.id === targetShowId));
-      if (found) return found.category;
-    }
-    return props.showGroups[0]?.category ?? SHOW_SERIES[0];
-  })();
+  // 演出筆記子清單可選按演出類別細看，預設「全部演出」從最新開始往前排
+  const initialSeries: ShowSeries | "ALL" =
+    props.filter?.kind === "category" && (SHOW_SERIES as readonly string[]).includes(props.filter.category)
+      ? (props.filter.category as ShowSeries)
+      : "ALL";
+  const [seriesTab, setSeriesTab] = useState<ShowSeries | "ALL">(initialSeries);
 
-  const [selectedSeries, setSelectedSeries] = useState<ShowSeries>(initialSeries);
-  const countOf = (cat: string) => props.categories.find((c) => c.category === cat)?.count ?? 0;
-  const activeGroup = props.showGroups.find((g) => g.category === selectedSeries) ?? null;
+  const visibleShows = seriesTab === "ALL" ? props.allShows : props.allShows.filter((s) => s.category === seriesTab);
   const baseView: IdeasView = props.view === "archived" ? "archived" : "all";
+  const opsCategory = EXTRA_NOTE_CATEGORIES[0];
 
-  const linkRow = (href: string, active: boolean, label: string, meta: string) => (
+  const linkRow = (href: string, active: boolean, label: string, meta: string, subBadge?: string) => (
     <Link key={href} href={href} className={`pick-row${active ? " on" : ""}`} aria-current={active ? "true" : undefined} onClick={props.onClose}>
-      <span>{label}</span>
+      <span className="pick-row-title">
+        <span>{label}</span>
+        {subBadge ? <small className="pick-row-sub">{subBadge}</small> : null}
+      </span>
       <em>{meta}</em>
     </Link>
   );
@@ -650,70 +685,76 @@ function NoteFilterSheet(props: {
           <button type="button" className="icon-btn" onClick={props.onClose} aria-label="關閉"><IconClose /></button>
         </div>
 
-        <section className="filter-section" aria-label="基本範圍">
-          <h3>範圍</h3>
+        <section className="filter-section" aria-label="基本檢視">
+          <h3>預設與全部</h3>
           <div className="pick-more">
-            {linkRow(ideasHref({ view: "inbox", sort: props.sort, q: props.query }), props.view === "inbox" && !props.filter, "未關聯演出（預設）", `${props.counts.unassigned} 則`)}
-            {linkRow(ideasHref({ view: "all", sort: props.sort, q: props.query }), props.view === "all" && !props.filter, "全部筆記（含演出）", `${props.counts.allActive} 則`)}
-            {linkRow(ideasHref({ view: "archived", sort: props.sort }), props.view === "archived" && !props.filter, "已封存的筆記", `${props.counts.archived} 則`)}
+            {linkRow(ideasHref({ view: "inbox", q: props.query }), props.view === "inbox" && !props.filter, "未關聯演出（預設）", `${props.counts.unassigned} 則`)}
+            {linkRow(ideasHref({ view: "all", sort: props.sort, q: props.query }), props.view === "all" && !props.filter, "全部筆記", `${props.counts.allActive} 則`)}
+            {linkRow(ideasHref({ view: "archived", sort: props.sort }), props.view === "archived" && !props.filter, "已封存", `${props.counts.archived} 則`)}
           </div>
         </section>
 
-        <section className="filter-section" aria-label="其他分類">
-          <h3>其他分類</h3>
+        <section className="filter-section" aria-label="看笑營運">
+          <h3>{opsCategory}</h3>
           <div className="pick-more">
-            {EXTRA_NOTE_CATEGORIES.map((cat) =>
-              linkRow(
-                ideasHref({ view: baseView, filter: { kind: "category", category: cat }, sort: props.sort, q: props.query }),
-                props.filter?.kind === "category" && props.filter.category === cat,
-                cat,
-                `${countOf(cat)} 則`,
-              ),
-            )}
             {linkRow(
-              ideasHref({ view: baseView, filter: { kind: "category", category: NO_SHOW }, sort: props.sort, q: props.query }),
-              props.filter?.kind === "category" && props.filter.category === NO_SHOW,
-              "一般未分類（無演出）",
-              `${countOf(NO_SHOW)} 則`,
+              ideasHref({ view: baseView, filter: { kind: "category", category: opsCategory }, sort: props.sort, q: props.query }),
+              props.filter?.kind === "category" && props.filter.category === opsCategory,
+              opsCategory,
+              `${props.counts.ops} 則`,
             )}
           </div>
         </section>
 
-        <section className="filter-section" aria-label="演出分類與場次">
-          <h3>演出分類與場次</h3>
-          <div className="filter-chips" role="tablist" aria-label="演出分類">
-            {SHOW_SERIES.map((series) => (
-              <button
-                key={series}
-                type="button"
-                role="tab"
-                aria-selected={selectedSeries === series}
-                className={selectedSeries === series ? "on" : ""}
-                onClick={() => setSelectedSeries(series)}
-              >
-                {series}（{countOf(series)}）
-              </button>
-            ))}
+        <section className="filter-section" aria-label={SHOW_NOTES_CATEGORY}>
+          <h3>{SHOW_NOTES_CATEGORY}</h3>
+          <div className="filter-chips" role="tablist" aria-label="演出分類篩選">
+            <button type="button" role="tab" aria-selected={seriesTab === "ALL"} className={seriesTab === "ALL" ? "on" : ""} onClick={() => setSeriesTab("ALL")}>
+              全部演出（{props.counts.showNotes}）
+            </button>
+            {SHOW_SERIES.map((series) => {
+              const cnt = props.allShows.filter((s) => s.category === series).reduce((acc, s) => acc + s.count, 0);
+              return (
+                <button
+                  key={series}
+                  type="button"
+                  role="tab"
+                  aria-selected={seriesTab === series}
+                  className={seriesTab === series ? "on" : ""}
+                  onClick={() => setSeriesTab(series)}
+                >
+                  {series}（{cnt}）
+                </button>
+              );
+            })}
           </div>
           <div className="pick-more">
-            {linkRow(
-              ideasHref({ view: baseView, filter: { kind: "category", category: selectedSeries }, sort: props.sort, q: props.query }),
-              props.filter?.kind === "category" && props.filter.category === selectedSeries,
-              `「${selectedSeries}」全部場次`,
-              `${countOf(selectedSeries)} 則`,
-            )}
-            {activeGroup && activeGroup.shows.length > 0 ? (
-              activeGroup.shows.map((s) =>
+            {seriesTab === "ALL"
+              ? linkRow(
+                  ideasHref({ view: baseView, filter: { kind: "shows" }, sort: props.sort, q: props.query }),
+                  props.filter?.kind === "shows",
+                  "全部演出筆記",
+                  `${props.counts.showNotes} 則`,
+                )
+              : linkRow(
+                  ideasHref({ view: baseView, filter: { kind: "category", category: seriesTab }, sort: props.sort, q: props.query }),
+                  props.filter?.kind === "category" && props.filter.category === seriesTab,
+                  `「${seriesTab}」全部場次`,
+                  `${visibleShows.reduce((acc, s) => acc + s.count, 0)} 則`,
+                )}
+            {visibleShows.length > 0 ? (
+              visibleShows.map((s) =>
                 linkRow(
                   ideasHref({ view: baseView, filter: { kind: "show", showId: s.id }, sort: props.sort, q: props.query }),
                   props.filter?.kind === "show" && props.filter.showId === s.id,
                   s.name,
                   `${s.performanceDate ? `${formatMonthDay(s.performanceDate)}・` : ""}${s.count} 則`,
+                  seriesTab === "ALL" ? s.category : undefined,
                 ),
               )
             ) : (
               <div className="pick-row pick-row-muted">
-                <span>這個分類目前還沒有關聯到場次的筆記</span>
+                <span>這個分類目前沒有演出場次</span>
               </div>
             )}
           </div>
@@ -769,14 +810,13 @@ function NoteDetailSheet(props: {
           <button type="button" className="icon-btn" onClick={props.onClose} aria-label="關閉"><IconClose /></button>
         </div>
 
-        {note.imageUrl ? (
-          <div className="note-detail-cover">
-            <img src={note.imageUrl} alt="" />
-          </div>
-        ) : null}
-
         <div className="note-detail-meta">
-          {note.showName ? <span className="tag free">{note.showName}</span> : null}
+          {note.showName ? (
+            <span className="tag free">
+              {note.showDate ? `${formatMonthDay(note.showDate)}・` : ""}
+              {note.showName}
+            </span>
+          ) : null}
           {!note.showName && note.category ? <span className="tag">{note.category}</span> : null}
           {!note.showName && !note.category ? <span className="tag">未關聯演出</span> : null}
           {note.viaLine ? <span className="tag">LINE</span> : null}
@@ -820,17 +860,15 @@ function NoteFormSheet(props: {
   initialText: string;
   initialShowId: string | null;
   initialCategory: ExtraNoteCategory | null;
-  initialImageUrl: string;
   picker: PickerData;
   onClose: () => void;
   onArchive?: () => void;
-  onSubmit: (v: { text: string; showId: string | null; category: ExtraNoteCategory | null; imageUrl: string | null }) => void;
+  onSubmit: (v: { text: string; showId: string | null; category: ExtraNoteCategory | null }) => void;
 }) {
   useEscapeClose(true, props.onClose);
   const [text, setText] = useState(props.initialText);
   const [showId, setShowId] = useState<string | null>(props.initialShowId);
   const [category, setCategory] = useState<ExtraNoteCategory | null>(props.initialShowId ? null : props.initialCategory);
-  const [imageUrl, setImageUrl] = useState(props.initialImageUrl);
   const [formError, setFormError] = useState<string | null>(null);
 
   const selectCategory = (cat: ExtraNoteCategory | null) => {
@@ -859,13 +897,8 @@ function NoteFormSheet(props: {
               setFormError("請填寫筆記內容");
               return;
             }
-            const img = imageUrl.trim();
-            if (img && !/^(?:https?:\/\/|\/(?!\/))\S+$/.test(img)) {
-              setFormError("縮圖網址需以 https://、http:// 或 / 開頭");
-              return;
-            }
             setFormError(null);
-            props.onSubmit({ text: trimmed, showId, category: showId ? null : category, imageUrl: img || null });
+            props.onSubmit({ text: trimmed, showId, category: showId ? null : category });
           }}
         >
           {formError ? <div className="notice" role="alert">{formError}</div> : null}
@@ -880,16 +913,16 @@ function NoteFormSheet(props: {
               autoFocus
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder={"# 標題\n寫下重點、聯絡方式或段子靈感…"}
+              placeholder={"# 標題\n寫下重點、營運備忘或段子靈感…"}
               style={{ minHeight: 160 }}
             />
           </label>
 
           <div className="field">
-            <span>非演出分類（不掛演出時選用）</span>
+            <span>分類（不掛演出時選用）</span>
             <div className="filter-chips" style={{ marginBottom: 0 }}>
               <button type="button" className={!showId && category === null ? "on" : ""} onClick={() => selectCategory(null)}>
-                一般未分類
+                未關聯演出（一般）
               </button>
               {EXTRA_NOTE_CATEGORIES.map((cat) => (
                 <button key={cat} type="button" className={!showId && category === cat ? "on" : ""} onClick={() => selectCategory(cat)}>
@@ -900,21 +933,9 @@ function NoteFormSheet(props: {
           </div>
 
           <div className="field">
-            <span>或關聯到演出場次</span>
+            <span>或關聯到演出筆記</span>
             <ShowPicker data={props.picker} value={showId} onChange={selectShow} />
           </div>
-
-          <label className="field">
-            <span>縮圖網址（選填）</span>
-            <input
-              className="input"
-              type="text"
-              name="image_url"
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="https://... 或 /...（也可在內文寫 ![說明](網址)）"
-            />
-          </label>
 
           <div className="actions">
             <button className="btn btn-primary" type="submit">{props.submitLabel}</button>

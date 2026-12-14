@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 07:50（台北時間）
+// 最後更新：2026-12-14 08:08（台北時間）
 // 誰幫忙的：看笑小柏 worker（Antigravity）
-// 修改摘要：新增 Markdown 圖片區塊解析（只接受 http(s) 與站內相對路徑），供筆記卡片與詳情顯示圖片。
+// 修改摘要：移除圖片區塊解析，恢復純文字與連結 Markdown 子集。
 // 靈感內容的 Markdown 子集（spec idea-library「Idea text renders Markdown」）。
 // 只產生資料結構，由 components/rich-text.tsx 用 React 元素畫出來；不產生 HTML 字串，原始 HTML 一律當文字。
 
@@ -18,11 +18,7 @@ export type Block =
   | { t: "ul"; items: Inline[][] }
   | { t: "ol"; start: number; items: Inline[][] }
   | { t: "quote"; c: Inline[] }
-  | { t: "img"; alt: string; src: string }
   | { t: "hr" };
-
-export const SAFE_IMAGE_URL_RE = /^(?:https?:\/\/|\/(?!\/))\S+$/;
-const MD_IMAGE_LINE = /^\s*!\[([^\]]*)\]\(((?:https?:\/\/|\/(?!\/))[^\s)]+)\)\s*$/;
 
 // 依序：`程式碼`、**粗體**、[文字](http 網址)、裸網址、*斜體*（星號後面要緊接文字，避免「3 * 4」被吃掉）
 const INLINE = /(`[^`\n]+`)|(\*\*(?=\S)[^*\n]+?\*\*)|(\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))|(https?:\/\/[^\s<>"「」（）]+)|(\*(?=[^\s*])[^*\n]+?(?<=\S)\*)/g;
@@ -86,9 +82,6 @@ export function parseMarkdown(src: string): Block[] {
     } else if (/^\s*-{3,}\s*$/.test(line)) {
       flush();
       blocks.push({ t: "hr" });
-    } else if ((m = MD_IMAGE_LINE.exec(line))) {
-      flush();
-      blocks.push({ t: "img", alt: m[1].trim(), src: m[2] });
     } else if ((m = /^\s*[-*]\s+(.+)$/.exec(line))) {
       if (list?.kind !== "ul") { flush(); list = { kind: "ul", start: 1, items: [] }; }
       list.items.push(m[1].trim());

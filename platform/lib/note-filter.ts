@@ -1,15 +1,15 @@
-// 最後更新：2026-12-14 07:52（台北時間）
+// 最後更新：2026-12-14 08:09（台北時間）
 // 誰幫忙的：看笑小柏 worker（Antigravity）
-// 修改摘要：擴充非演出分類（廠商資訊、看我笑話營運）、排序（最近更新／建立時間新舊）、關鍵字搜尋與卡片標題／摘要／縮圖擷取純函式。
+// 修改摘要：改為「看笑營運」與「演出筆記（含全部場次最新優先）」分類層次、新增「最近演出」三區排序、移除縮圖擷取並統一單行標題拆解。
 //
 // 筆記的分類、篩選、排序與卡片摘要（change notes-claude-tools-and-filter；spec idea-library、claude-ticket-tools）。
-// 分類＝筆記所屬演出的演出類別（seriesOf），沒有演出時可為「廠商資訊」、「看我笑話營運」，否則為「未分演出」。
+// 分類＝筆記所屬演出的演出類別（seriesOf），沒有演出時可為「看笑營運」，否則為「未分演出」。
 // 純函式，不碰資料庫；網頁與 /api/claude/notes 共用。
 import { seriesOf, SHOW_SERIES, type Show, type ShowSeries } from "./shows.ts";
-import { SAFE_IMAGE_URL_RE } from "./markdown.ts";
 
 export const NO_SHOW = "未分演出";
-export const EXTRA_NOTE_CATEGORIES = ["廠商資訊", "看我笑話營運"] as const;
+export const SHOW_NOTES_CATEGORY = "演出筆記";
+export const EXTRA_NOTE_CATEGORIES = ["看笑營運"] as const;
 export type ExtraNoteCategory = (typeof EXTRA_NOTE_CATEGORIES)[number];
 export type NoteCategory = ShowSeries | ExtraNoteCategory | typeof NO_SHOW;
 export const NOTE_CATEGORIES: readonly NoteCategory[] = [...SHOW_SERIES, ...EXTRA_NOTE_CATEGORIES, NO_SHOW];
@@ -22,7 +22,10 @@ export const NOTE_MAX_LENGTH = 4000;
 
 type ShowLike = Pick<Show, "id" | "name" | "type" | "series" | "performanceDate">;
 type NoteLike = { showId: string | null; category?: ExtraNoteCategory | string | null };
-export type NoteFilter = { kind: "category"; category: NoteCategory } | { kind: "show"; showId: string };
+export type NoteFilter =
+  | { kind: "category"; category: NoteCategory }
+  | { kind: "shows" }
+  | { kind: "show"; showId: string };
 
 export function noteCategory(
   show: Pick<Show, "name" | "type" | "series"> | null | undefined,
@@ -32,12 +35,13 @@ export function noteCategory(
   return isExtraNoteCategory(customCategory) ? customCategory : NO_SHOW;
 }
 
-/** 網址的 cat／show 轉成篩選條件；show 優先，不認得的分類當作沒有篩選。 */
+/** 網址的 cat／show 轉成篩選條件；show 優先，接受「演出筆記」與各分類，不認得當沒篩。 */
 export function parseNoteFilter(sp: { cat?: string | string[]; show?: string | string[] }): NoteFilter | null {
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim() ?? "";
   const show = one(sp.show);
   if (show) return { kind: "show", showId: show };
   const cat = one(sp.cat);
+  if (cat === SHOW_NOTES_CATEGORY) return { kind: "shows" };
   return isNoteCategory(cat) ? { kind: "category", category: cat } : null;
 }
 
@@ -50,6 +54,7 @@ export function matchesNoteFilter(
   const showId = typeof noteOrShowId === "object" && noteOrShowId !== null ? noteOrShowId.showId : noteOrShowId;
   const customCategory = typeof noteOrShowId === "object" && noteOrShowId !== null ? noteOrShowId.category : null;
   if (filter.kind === "show") return showId === filter.showId;
+  if (filter.kind === "shows") return showId !== null;
   const show = showId ? showsById.get(showId) : null;
   return noteCategory(show, customCategory) === filter.category;
 }
@@ -62,12 +67,20 @@ export function filterNotes<T extends NoteLike>(notes: T[], filter: NoteFilter |
 export function matchingShowIds(filter: NoteFilter | null, shows: ShowLike[]): string[] | null {
   if (!filter) return null;
   if (filter.kind === "show") return [filter.showId];
+  if (filter.kind === "shows") return shows.map((s) => s.id);
   if (isExtraNoteCategory(filter.category) || filter.category === NO_SHOW) return [];
   return shows.filter((s) => noteCategory(s) === filter.category).map((s) => s.id);
 }
 
 export type CategoryOption = { category: NoteCategory; count: number };
 export type ShowOption = { id: string; name: string; performanceDate: string | null; category: ShowSeries; count: number };
+
+function compareShowNewestFirst(a: Pick<ShowOption, "performanceDate" | "name">, b: Pick<ShowOption, "performanceDate" | "name">): number {
+  if (a.performanceDate && b.performanceDate) return b.performanceDate.localeCompare(a.performanceDate) || a.name.localeCompare(b.name, "zh-Hant");
+  if (a.performanceDate) return -1;
+  if (b.performanceDate) return 1;
+  return a.name.localeCompare(b.name, "zh-Hant");
+}
 
 /** 分類（固定順序，含 0 則的）與「這份清單裡有筆記」的演出，各附筆數。演出依日期新到舊，沒日期的依名稱排最後。 */
 export function noteFilterOptions(notes: NoteLike[], shows: ShowLike[]): { categories: CategoryOption[]; shows: ShowOption[] } {
@@ -84,18 +97,30 @@ export function noteFilterOptions(notes: NoteLike[], shows: ShowLike[]): { categ
     const s = byId.get(id)!;
     return { id, name: s.name, performanceDate: s.performanceDate, category: seriesOf(s), count };
   });
-  showOptions.sort((a, b) => {
-    if (a.performanceDate && b.performanceDate) return b.performanceDate.localeCompare(a.performanceDate) || a.name.localeCompare(b.name, "zh-Hant");
-    if (a.performanceDate) return -1;
-    if (b.performanceDate) return 1;
-    return a.name.localeCompare(b.name, "zh-Hant");
-  });
+  showOptions.sort(compareShowNewestFirst);
   return { categories: NOTE_CATEGORIES.map((category) => ({ category, count: perCategory.get(category) ?? 0 })), shows: showOptions };
+}
+
+/** 演出筆記篩選子清單：列出所有演出（含 0 則），從最新演出開始往前排，沒日期排最後。 */
+export function allShowOptions(notes: NoteLike[], shows: ShowLike[]): ShowOption[] {
+  const perShow = new Map<string, number>();
+  for (const n of notes) {
+    if (n.showId) perShow.set(n.showId, (perShow.get(n.showId) ?? 0) + 1);
+  }
+  return shows
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      performanceDate: s.performanceDate,
+      category: seriesOf(s),
+      count: perShow.get(s.id) ?? 0,
+    }))
+    .sort(compareShowNewestFirst);
 }
 
 export type ShowGroup = { category: ShowSeries; count: number; shows: ShowOption[] };
 
-/** 「演出場次」視窗：依演出類別（固定順序）分組，只留有筆記的類別；組內維持 noteFilterOptions 的排序。 */
+/** 「演出場次」分組：依演出類別（固定順序）分組，只留有場次的類別；組內維持最新演出在前。 */
 export function groupShowOptions(shows: ShowOption[]): ShowGroup[] {
   return SHOW_SERIES.map((category) => {
     const list = shows.filter((s) => s.category === category);
@@ -103,42 +128,94 @@ export function groupShowOptions(shows: ShowOption[]): ShowGroup[] {
   }).filter((g) => g.shows.length > 0);
 }
 
-/** 篩選條件在畫面上的名稱（tab、空清單提示用）；找不到那場演出時用「這場演出」。 */
+/** 篩選條件在畫面上的名稱（banner、空清單提示用）；找不到那場演出時用「這場演出」。 */
 export function noteFilterLabel(filter: NoteFilter | null, showNames: ReadonlyMap<string, string>): string | null {
   if (!filter) return null;
+  if (filter.kind === "shows") return SHOW_NOTES_CATEGORY;
   return filter.kind === "category" ? filter.category : (showNames.get(filter.showId) ?? "這場演出");
 }
 
-/** 筆記頁視圖：inbox = 未關聯演出（預設）、all = 全部未封存、archived = 已封存。 */
+/** 筆記頁視圖：inbox = 未關聯演出（一般未分類，預設）、all = 全部未封存、archived = 已封存。 */
 export type IdeasView = "inbox" | "all" | "archived";
 
-export type NoteSort = "updated_desc" | "created_desc" | "created_asc";
+export type NoteSort = "updated_desc" | "nearest_show" | "created_desc" | "created_asc";
 export const NOTE_SORT_OPTIONS: readonly { value: NoteSort; label: string }[] = [
   { value: "updated_desc", label: "最近更新" },
+  { value: "nearest_show", label: "最近演出" },
   { value: "created_desc", label: "建立時間（新→舊）" },
   { value: "created_asc", label: "建立時間（舊→新）" },
 ];
 
 export function parseNoteSort(raw: string | string[] | undefined): NoteSort {
   const v = (Array.isArray(raw) ? raw[0] : raw)?.trim();
-  if (v === "created_desc" || v === "created_asc" || v === "updated_desc") return v;
+  if (v === "nearest_show" || v === "created_desc" || v === "created_asc" || v === "updated_desc") return v;
   return "updated_desc";
+}
+
+function isoMs(iso: string | undefined): number {
+  if (!iso) return 0;
+  const ms = Date.parse(iso);
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+function compareUpdatedDesc(a: { createdAt: string; updatedAt?: string }, b: { createdAt: string; updatedAt?: string }): number {
+  const diff = isoMs(b.updatedAt ?? b.createdAt) - isoMs(a.updatedAt ?? a.createdAt);
+  return diff !== 0 ? diff : isoMs(b.createdAt) - isoMs(a.createdAt);
 }
 
 export function sortNotes<T extends { createdAt: string; updatedAt?: string }>(notes: T[], sort: NoteSort): T[] {
   const copy = [...notes];
-  const ts = (iso: string | undefined) => {
-    if (!iso) return 0;
-    const ms = Date.parse(iso);
-    return Number.isNaN(ms) ? 0 : ms;
-  };
   copy.sort((a, b) => {
-    if (sort === "created_asc") return ts(a.createdAt) - ts(b.createdAt);
-    if (sort === "created_desc") return ts(b.createdAt) - ts(a.createdAt);
-    const diff = ts(b.updatedAt ?? b.createdAt) - ts(a.updatedAt ?? a.createdAt);
-    return diff !== 0 ? diff : ts(b.createdAt) - ts(a.createdAt);
+    if (sort === "created_asc") return isoMs(a.createdAt) - isoMs(b.createdAt);
+    if (sort === "created_desc") return isoMs(b.createdAt) - isoMs(a.createdAt);
+    return compareUpdatedDesc(a, b);
   });
   return copy;
+}
+
+export type NearestShowSectionKey = "upcoming" | "past" | "unassigned";
+export type NearestShowSection<T> = { key: NearestShowSectionKey; title: string; notes: T[] };
+
+/**
+ * 「最近演出」三區排序（today 以台北 YYYY-MM-DD 傳入）：
+ * ① 尚未演出的演出筆記：依演出日期由近到遠，同場依最近更新排；
+ * ② 已演完的演出筆記：依演出日期由近到遠（最近演完在前，無日期放最後），同場依最近更新排；
+ * ③ 未關聯演出的筆記放最後，依最近更新排。
+ */
+export function groupNotesByNearestShow<
+  T extends { showId: string | null; showDate: string | null; createdAt: string; updatedAt?: string },
+>(notes: T[], today: string): NearestShowSection<T>[] {
+  const upcoming: T[] = [];
+  const past: T[] = [];
+  const unassigned: T[] = [];
+  for (const n of notes) {
+    if (!n.showId) unassigned.push(n);
+    else if (n.showDate && n.showDate >= today) upcoming.push(n);
+    else past.push(n);
+  }
+  upcoming.sort((a, b) => {
+    const d = (a.showDate ?? "").localeCompare(b.showDate ?? "");
+    if (d !== 0) return d;
+    if (a.showId !== b.showId) return (a.showId ?? "").localeCompare(b.showId ?? "");
+    return compareUpdatedDesc(a, b);
+  });
+  past.sort((a, b) => {
+    if (a.showDate && b.showDate) {
+      const d = b.showDate.localeCompare(a.showDate);
+      if (d !== 0) return d;
+    } else if (a.showDate) return -1;
+    else if (b.showDate) return 1;
+    if (a.showId !== b.showId) return (a.showId ?? "").localeCompare(b.showId ?? "");
+    return compareUpdatedDesc(a, b);
+  });
+  unassigned.sort(compareUpdatedDesc);
+
+  const sections: NearestShowSection<T>[] = [
+    { key: "upcoming", title: "尚未演出", notes: upcoming },
+    { key: "past", title: "已演完", notes: past },
+    { key: "unassigned", title: "未關聯演出", notes: unassigned },
+  ];
+  return sections.filter((s) => s.notes.length > 0);
 }
 
 /** 搜尋筆記標題與內文：以空白切分多關鍵字，不分大小寫，全部命中才符合。 */
@@ -148,9 +225,6 @@ export function matchesNoteQuery(text: string, query: string): boolean {
   const hay = text.toLowerCase();
   return tokens.every((t) => hay.includes(t));
 }
-
-const MD_IMG_EXTRACT = /!\[[^\]]*\]\(((?:https?:\/\/|\/(?!\/))[^\s)]+)\)/;
-const MD_IMG_STRIP_LINE = /^\s*!\[[^\]]*\]\(((?:https?:\/\/|\/(?!\/))[^\s)]+)\)\s*$/;
 
 function stripInlineMd(line: string): string {
   return line
@@ -165,52 +239,37 @@ function stripInlineMd(line: string): string {
 export type NoteCardPreview = {
   title: string | null;
   body: string;
-  thumbnail: string | null;
 };
 
-/** 把筆記文字與縮圖整理成 Keep 卡片預覽：拆出標題（# 開頭或簡短首行）、清理後內文與縮圖網址。 */
-export function parseNoteCard(text: string, imageUrl?: string | null): NoteCardPreview {
-  const explicitImg = imageUrl && SAFE_IMAGE_URL_RE.test(imageUrl.trim()) ? imageUrl.trim() : null;
-  const mdImg = MD_IMG_EXTRACT.exec(text)?.[1] ?? null;
-  const thumbnail = explicitImg ?? mdImg;
-
-  const rawLines = text
-    .replace(/\r\n?/g, "\n")
-    .split("\n")
-    .filter((l) => !MD_IMG_STRIP_LINE.test(l));
-
+/** 把筆記文字整理成卡片預覽：拆出標題（# 開頭、單行短筆記、或簡短首行）與清理後內文，不擷取圖片。 */
+export function parseNoteCard(text: string): NoteCardPreview {
+  const rawLines = text.replace(/\r\n?/g, "\n").split("\n");
   const firstIdx = rawLines.findIndex((l) => l.trim().length > 0);
-  if (firstIdx === -1) return { title: null, body: "", thumbnail };
+  if (firstIdx === -1) return { title: null, body: "" };
 
   const firstRaw = rawLines[firstIdx].trim();
-  const restRaw = rawLines.slice(firstIdx + 1);
-  const restCleaned = restRaw
+  const restCleaned = rawLines
+    .slice(firstIdx + 1)
     .map((l) => l.trim())
     .filter((l) => l.length > 0 && !/^-{3,}$/.test(l))
     .map((l) => stripInlineMd(l.replace(/^>\s?/, "")));
 
   const isHeading = /^#{1,3}\s+/.test(firstRaw);
-  const isShortLeadTitle =
-    !isHeading &&
-    restCleaned.length > 0 &&
-    !/^[-*]\s+/.test(firstRaw) &&
-    !/^\d{1,3}[.)]\s+/.test(firstRaw) &&
-    !/^>\s?/.test(firstRaw) &&
-    !/^https?:\/\//.test(firstRaw) &&
-    [...stripInlineMd(firstRaw)].length <= 60;
+  const firstPlain = stripInlineMd(firstRaw);
+  const isSpecialBlock = /^[-*]\s+/.test(firstRaw) || /^\d{1,3}[.)]\s+/.test(firstRaw) || /^>\s?/.test(firstRaw) || /^https?:\/\//.test(firstRaw);
 
-  if (isHeading || isShortLeadTitle) {
-    return {
-      title: stripInlineMd(firstRaw),
-      body: restCleaned.join("\n"),
-      thumbnail,
-    };
+  // 只有單行標題（無內文）：與有內文的卡片使用相同的粗體標題樣式
+  if (restCleaned.length === 0 && (isHeading || (!isSpecialBlock && [...firstPlain].length <= 80))) {
+    return { title: firstPlain, body: "" };
+  }
+
+  if (isHeading || (restCleaned.length > 0 && !isSpecialBlock && [...firstPlain].length <= 60)) {
+    return { title: firstPlain, body: restCleaned.join("\n") };
   }
 
   return {
     title: null,
     body: [stripInlineMd(firstRaw.replace(/^>\s?/, "")), ...restCleaned].join("\n"),
-    thumbnail,
   };
 }
 
@@ -226,6 +285,7 @@ export function ideasHref(o: {
   if (o.view === "archived") q.set("v", "archived");
   else if (o.view === "all" && !o.filter) q.set("v", "all");
   if (o.filter?.kind === "show") q.set("show", o.filter.showId);
+  else if (o.filter?.kind === "shows") q.set("cat", SHOW_NOTES_CATEGORY);
   else if (o.filter?.kind === "category") q.set("cat", o.filter.category);
   if (o.sort && o.sort !== "updated_desc") q.set("sort", o.sort);
   if (o.q?.trim()) q.set("q", o.q.trim());
@@ -247,13 +307,6 @@ export function validateNoteText(raw: unknown): TextCheck {
   const value = typeof raw === "string" ? raw.trim() : "";
   if (!value) return { ok: false, error: "請填寫筆記內容" };
   if ([...value].length > NOTE_MAX_LENGTH) return { ok: false, error: `筆記內容最多 ${NOTE_MAX_LENGTH} 字` };
-  return { ok: true, value };
-}
-
-export function validateNoteImageUrl(raw: unknown): { ok: true; value: string | null } | { ok: false; error: string } {
-  const value = typeof raw === "string" ? raw.trim() : "";
-  if (!value) return { ok: true, value: null };
-  if (!SAFE_IMAGE_URL_RE.test(value)) return { ok: false, error: "圖片網址需以 https://、http:// 或 / 開頭" };
   return { ok: true, value };
 }
 
