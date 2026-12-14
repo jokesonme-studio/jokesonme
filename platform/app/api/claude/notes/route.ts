@@ -1,6 +1,6 @@
-// 最後更新：2026-12-13 16:33（台北時間）
-// 誰幫忙的：Claude Code（Claude Opus 5.5）
-// 修改摘要：新增：Claude 列出筆記（可依分類／場次篩選）與新增筆記的端點。
+// 最後更新：2026-12-14 09:00（台北時間）
+// 誰幫忙的：OpenBot／Claude Opus 5.5
+// 修改摘要：第三輪：category 改收演出筆記／看笑營運／未分類筆記，舊值（演出類別、未分演出）照樣可用。
 //
 // spec claude-ticket-tools「Note API」。金鑰驗證沿用 withClaudeUser，另外要有筆記頁（ideas）權限。
 import { revalidatePath } from "next/cache";
@@ -8,7 +8,7 @@ import { fail, json, readJson, str, withClaudeUser } from "@/lib/claude/http";
 import { noteDetail, noteSummary } from "@/lib/claude/notes";
 import { insertIdea, listIdeas } from "@/lib/ideas";
 import {
-  filterNotes, isNoteCategory, NOTE_CATEGORY_ERROR, noteFilterOptions, resolveShow, showNotFound, validateNoteText, type NoteFilter,
+  filterNotes, NOTE_CATEGORY_ERROR, parseCategoryInput, noteFilterOptions, resolveShow, showNotFound, validateNoteText, type NoteFilter,
 } from "@/lib/note-filter";
 import { listPerformances } from "@/lib/shows";
 import { listUsers, nameMap } from "@/lib/todos";
@@ -26,8 +26,10 @@ export async function GET(request: Request): Promise<Response> {
       if (!s) return fail(400, showNotFound(showInput));
       filter = { kind: "show", showId: s.id };
     } else if (catInput) {
-      if (!isNoteCategory(catInput)) return fail(400, NOTE_CATEGORY_ERROR);
-      filter = { kind: "category", category: catInput };
+      // 新值：演出筆記／看笑營運／未分類筆記；舊外掛的看我笑話等演出類別只篩那類演出，未分演出＝未分類筆記
+      const parsed = parseCategoryInput(catInput);
+      if (!parsed) return fail(400, NOTE_CATEGORY_ERROR);
+      filter = parsed.filter;
     }
     const showsById = new Map(shows.map((s) => [s.id, s]));
     const names = nameMap(users);

@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 08:10（台北時間）
-// 誰幫忙的：看笑小柏 worker（Antigravity）
-// 修改摘要：移除縮圖欄位寫入，非演出分類改為僅接受「看笑營運」。
+// 最後更新：2026-12-14 09:35（台北時間）
+// 誰幫忙的：OpenBot／Claude Opus 5.5
+// 修改摘要：第三輪：註解改用「未分類筆記」說法（邏輯不變）。
 "use server";
 // 靈感的寫入（spec: Assign idea to a show）。
 import { revalidatePath } from "next/cache";
@@ -50,7 +50,7 @@ export async function updateIdea(fd: FormData) {
   refresh([str(fd, "show_id"), str(fd, "from_show_id")]);
 }
 
-/** 指派到某場演出或非演出分類；show_id 空字串 = 退回未關聯演出（可同時帶 category）。 */
+/** 指派到某場演出或非演出分類；show_id 空字串 = 不掛演出（帶 category=看笑營運 就是看笑營運，否則是未分類筆記）。 */
 export async function assignIdea(fd: FormData) {
   const me = await requireAction("ideas");
   const id = str(fd, "id");

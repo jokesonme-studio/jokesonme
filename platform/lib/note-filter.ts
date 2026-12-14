@@ -1,22 +1,28 @@
-// 最後更新：2026-12-14 08:09（台北時間）
-// 誰幫忙的：看笑小柏 worker（Antigravity）
-// 修改摘要：改為「看笑營運」與「演出筆記（含全部場次最新優先）」分類層次、新增「最近演出」三區排序、移除縮圖擷取並統一單行標題拆解。
+// 最後更新：2026-12-14 08:40（台北時間）
+// 誰幫忙的：OpenBot／Claude Opus 5.5
+// 修改摘要：第三輪：分類只剩「演出筆記／看笑營運／未分類筆記」、拿掉未關聯演出、預設排序改最近演出（尚未演出→其他筆記→已演完）並依場次分組、網址參數簡化與舊參數相容。
 //
 // 筆記的分類、篩選、排序與卡片摘要（change notes-claude-tools-and-filter；spec idea-library、claude-ticket-tools）。
-// 分類＝筆記所屬演出的演出類別（seriesOf），沒有演出時可為「看笑營運」，否則為「未分演出」。
+// 分類只有三個：有掛演出＝演出筆記；沒掛演出且 category＝看笑營運＝看笑營運；其餘一律＝未分類筆記。
 // 純函式，不碰資料庫；網頁與 /api/claude/notes 共用。
-import { seriesOf, SHOW_SERIES, type Show, type ShowSeries } from "./shows.ts";
+import { isShowSeries, seriesOf, type Show, type ShowSeries } from "./shows.ts";
 
-export const NO_SHOW = "未分演出";
-export const SHOW_NOTES_CATEGORY = "演出筆記";
-export const EXTRA_NOTE_CATEGORIES = ["看笑營運"] as const;
-export type ExtraNoteCategory = (typeof EXTRA_NOTE_CATEGORIES)[number];
-export type NoteCategory = ShowSeries | ExtraNoteCategory | typeof NO_SHOW;
-export const NOTE_CATEGORIES: readonly NoteCategory[] = [...SHOW_SERIES, ...EXTRA_NOTE_CATEGORIES, NO_SHOW];
-export const isExtraNoteCategory = (v: unknown): v is ExtraNoteCategory =>
-  typeof v === "string" && (EXTRA_NOTE_CATEGORIES as readonly string[]).includes(v);
+export const SHOW_NOTES = "演出筆記";
+export const OPS_NOTES = "看笑營運";
+export const OTHER_NOTES = "未分類筆記";
+export const NOTE_CATEGORIES = [SHOW_NOTES, OPS_NOTES, OTHER_NOTES] as const;
+export type NoteCategory = (typeof NOTE_CATEGORIES)[number];
 export const isNoteCategory = (v: unknown): v is NoteCategory =>
   typeof v === "string" && (NOTE_CATEGORIES as readonly string[]).includes(v);
+
+/** 資料庫 ideas.category 允許的值（0021 的 check）：沒掛演出時可標成看笑營運，null＝未分類筆記。 */
+export const EXTRA_NOTE_CATEGORIES = [OPS_NOTES] as const;
+export type ExtraNoteCategory = (typeof EXTRA_NOTE_CATEGORIES)[number];
+export const isExtraNoteCategory = (v: unknown): v is ExtraNoteCategory =>
+  typeof v === "string" && (EXTRA_NOTE_CATEGORIES as readonly string[]).includes(v);
+
+/** 舊的分類值都當未分類筆記：未分演出（第二輪以前）、其他／其他筆記（第三輪初稿）。演出類別則當演出筆記。 */
+const LEGACY_UNCATEGORIZED = new Set(["未分演出", "其他", "其他筆記"]);
 
 export const NOTE_MAX_LENGTH = 4000;
 
@@ -24,57 +30,52 @@ type ShowLike = Pick<Show, "id" | "name" | "type" | "series" | "performanceDate"
 type NoteLike = { showId: string | null; category?: ExtraNoteCategory | string | null };
 export type NoteFilter =
   | { kind: "category"; category: NoteCategory }
-  | { kind: "shows" }
-  | { kind: "show"; showId: string };
+  | { kind: "show"; showId: string }
+  /** 只給 API 舊參數 category=看我笑話 等用；網頁不產生。 */
+  | { kind: "series"; series: ShowSeries };
 
-export function noteCategory(
-  show: Pick<Show, "name" | "type" | "series"> | null | undefined,
-  customCategory?: string | null,
-): NoteCategory {
-  if (show) return seriesOf(show);
-  return isExtraNoteCategory(customCategory) ? customCategory : NO_SHOW;
+export function noteCategory(show: unknown, customCategory?: string | null): NoteCategory {
+  if (show) return SHOW_NOTES;
+  return isExtraNoteCategory(customCategory) ? OPS_NOTES : OTHER_NOTES;
 }
 
-/** 網址的 cat／show 轉成篩選條件；show 優先，接受「演出筆記」與各分類，不認得當沒篩。 */
+/** 分類文字（新值或舊值）轉成篩選條件；不認得回 null。legacy＝用了舊寫法（網頁會導向新網址）。 */
+export function parseCategoryInput(raw: string): { filter: NoteFilter; legacy: boolean } | null {
+  const v = raw.trim();
+  if (!v) return null;
+  if (isNoteCategory(v)) return { filter: { kind: "category", category: v }, legacy: false };
+  if (LEGACY_UNCATEGORIZED.has(v)) return { filter: { kind: "category", category: OTHER_NOTES }, legacy: true };
+  if (isShowSeries(v)) return { filter: { kind: "series", series: v }, legacy: true };
+  return null;
+}
+
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim() ?? "";
+
+/** 網頁網址的 cat／show 轉成篩選條件；show 優先。舊的演出類別值在網頁上一律當「演出筆記」。 */
 export function parseNoteFilter(sp: { cat?: string | string[]; show?: string | string[] }): NoteFilter | null {
-  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim() ?? "";
   const show = one(sp.show);
   if (show) return { kind: "show", showId: show };
-  const cat = one(sp.cat);
-  if (cat === SHOW_NOTES_CATEGORY) return { kind: "shows" };
-  return isNoteCategory(cat) ? { kind: "category", category: cat } : null;
+  const parsed = parseCategoryInput(one(sp.cat));
+  if (!parsed) return null;
+  return parsed.filter.kind === "series" ? { kind: "category", category: SHOW_NOTES } : parsed.filter;
 }
 
-export function matchesNoteFilter(
-  noteOrShowId: NoteLike | string | null,
-  filter: NoteFilter | null,
-  showsById: ReadonlyMap<string, ShowLike>,
-): boolean {
+export function matchesNoteFilter(note: NoteLike, filter: NoteFilter | null, showsById: ReadonlyMap<string, ShowLike>): boolean {
   if (!filter) return true;
-  const showId = typeof noteOrShowId === "object" && noteOrShowId !== null ? noteOrShowId.showId : noteOrShowId;
-  const customCategory = typeof noteOrShowId === "object" && noteOrShowId !== null ? noteOrShowId.category : null;
-  if (filter.kind === "show") return showId === filter.showId;
-  if (filter.kind === "shows") return showId !== null;
-  const show = showId ? showsById.get(showId) : null;
-  return noteCategory(show, customCategory) === filter.category;
+  if (filter.kind === "show") return note.showId === filter.showId;
+  const show = note.showId ? showsById.get(note.showId) : undefined;
+  if (filter.kind === "series") return !!show && seriesOf(show) === filter.series;
+  return noteCategory(note.showId, note.category) === filter.category;
 }
 
 export function filterNotes<T extends NoteLike>(notes: T[], filter: NoteFilter | null, showsById: ReadonlyMap<string, ShowLike>): T[] {
   return filter ? notes.filter((n) => matchesNoteFilter(n, filter, showsById)) : notes;
 }
 
-/** 這個篩選條件下，換到哪些演出仍會留在清單裡（給畫面判斷要不要立即移除卡片）。null＝沒有篩選。 */
-export function matchingShowIds(filter: NoteFilter | null, shows: ShowLike[]): string[] | null {
-  if (!filter) return null;
-  if (filter.kind === "show") return [filter.showId];
-  if (filter.kind === "shows") return shows.map((s) => s.id);
-  if (isExtraNoteCategory(filter.category) || filter.category === NO_SHOW) return [];
-  return shows.filter((s) => noteCategory(s) === filter.category).map((s) => s.id);
-}
-
 export type CategoryOption = { category: NoteCategory; count: number };
-export type ShowOption = { id: string; name: string; performanceDate: string | null; category: ShowSeries; count: number };
+export type ShowOption = { id: string; name: string; performanceDate: string | null; series: ShowSeries; count: number };
 
+/** 最新場次在前（日期大的在前，含未來場），沒日期的依名稱排最後。 */
 function compareShowNewestFirst(a: Pick<ShowOption, "performanceDate" | "name">, b: Pick<ShowOption, "performanceDate" | "name">): number {
   if (a.performanceDate && b.performanceDate) return b.performanceDate.localeCompare(a.performanceDate) || a.name.localeCompare(b.name, "zh-Hant");
   if (a.performanceDate) return -1;
@@ -82,74 +83,45 @@ function compareShowNewestFirst(a: Pick<ShowOption, "performanceDate" | "name">,
   return a.name.localeCompare(b.name, "zh-Hant");
 }
 
-/** 分類（固定順序，含 0 則的）與「這份清單裡有筆記」的演出，各附筆數。演出依日期新到舊，沒日期的依名稱排最後。 */
+/** 三個分類（固定順序，含 0 則）與「這份清單裡有筆記」的演出，各附筆數；演出最新場次在前。 */
 export function noteFilterOptions(notes: NoteLike[], shows: ShowLike[]): { categories: CategoryOption[]; shows: ShowOption[] } {
   const byId = new Map(shows.map((s) => [s.id, s]));
   const perCategory = new Map<NoteCategory, number>();
   const perShow = new Map<string, number>();
   for (const n of notes) {
-    const show = n.showId ? byId.get(n.showId) : undefined;
-    const c = noteCategory(show, n.category);
+    const c = noteCategory(n.showId, n.category);
     perCategory.set(c, (perCategory.get(c) ?? 0) + 1);
-    if (show) perShow.set(show.id, (perShow.get(show.id) ?? 0) + 1);
+    if (n.showId && byId.has(n.showId)) perShow.set(n.showId, (perShow.get(n.showId) ?? 0) + 1);
   }
   const showOptions: ShowOption[] = [...perShow].map(([id, count]) => {
     const s = byId.get(id)!;
-    return { id, name: s.name, performanceDate: s.performanceDate, category: seriesOf(s), count };
+    return { id, name: s.name, performanceDate: s.performanceDate, series: seriesOf(s), count };
   });
   showOptions.sort(compareShowNewestFirst);
   return { categories: NOTE_CATEGORIES.map((category) => ({ category, count: perCategory.get(category) ?? 0 })), shows: showOptions };
 }
 
-/** 演出筆記篩選子清單：列出所有演出（含 0 則），從最新演出開始往前排，沒日期排最後。 */
-export function allShowOptions(notes: NoteLike[], shows: ShowLike[]): ShowOption[] {
-  const perShow = new Map<string, number>();
-  for (const n of notes) {
-    if (n.showId) perShow.set(n.showId, (perShow.get(n.showId) ?? 0) + 1);
-  }
-  return shows
-    .map((s) => ({
-      id: s.id,
-      name: s.name,
-      performanceDate: s.performanceDate,
-      category: seriesOf(s),
-      count: perShow.get(s.id) ?? 0,
-    }))
-    .sort(compareShowNewestFirst);
+/** 篩選條件在畫面上的名稱（工具列狀態、空清單提示）；null＝全部筆記；找不到那場演出時用「這場演出」。 */
+export function noteFilterLabel(filter: NoteFilter | null, showNames: ReadonlyMap<string, string>): string {
+  if (!filter) return "全部筆記";
+  if (filter.kind === "category") return filter.category;
+  if (filter.kind === "series") return filter.series;
+  return showNames.get(filter.showId) ?? "這場演出";
 }
 
-export type ShowGroup = { category: ShowSeries; count: number; shows: ShowOption[] };
-
-/** 「演出場次」分組：依演出類別（固定順序）分組，只留有場次的類別；組內維持最新演出在前。 */
-export function groupShowOptions(shows: ShowOption[]): ShowGroup[] {
-  return SHOW_SERIES.map((category) => {
-    const list = shows.filter((s) => s.category === category);
-    return { category, count: list.reduce((n, s) => n + s.count, 0), shows: list };
-  }).filter((g) => g.shows.length > 0);
-}
-
-/** 篩選條件在畫面上的名稱（banner、空清單提示用）；找不到那場演出時用「這場演出」。 */
-export function noteFilterLabel(filter: NoteFilter | null, showNames: ReadonlyMap<string, string>): string | null {
-  if (!filter) return null;
-  if (filter.kind === "shows") return SHOW_NOTES_CATEGORY;
-  return filter.kind === "category" ? filter.category : (showNames.get(filter.showId) ?? "這場演出");
-}
-
-/** 筆記頁視圖：inbox = 未關聯演出（一般未分類，預設）、all = 全部未封存、archived = 已封存。 */
-export type IdeasView = "inbox" | "all" | "archived";
-
-export type NoteSort = "updated_desc" | "nearest_show" | "created_desc" | "created_asc";
+export type NoteSort = "nearest_show" | "updated_desc" | "created_desc" | "created_asc";
+export const DEFAULT_NOTE_SORT: NoteSort = "nearest_show";
 export const NOTE_SORT_OPTIONS: readonly { value: NoteSort; label: string }[] = [
-  { value: "updated_desc", label: "最近更新" },
   { value: "nearest_show", label: "最近演出" },
+  { value: "updated_desc", label: "最近更新" },
   { value: "created_desc", label: "建立時間（新→舊）" },
   { value: "created_asc", label: "建立時間（舊→新）" },
 ];
+const isNoteSort = (v: unknown): v is NoteSort => NOTE_SORT_OPTIONS.some((o) => o.value === v);
 
 export function parseNoteSort(raw: string | string[] | undefined): NoteSort {
-  const v = (Array.isArray(raw) ? raw[0] : raw)?.trim();
-  if (v === "nearest_show" || v === "created_desc" || v === "created_asc" || v === "updated_desc") return v;
-  return "updated_desc";
+  const v = one(raw);
+  return isNoteSort(v) ? v : DEFAULT_NOTE_SORT;
 }
 
 function isoMs(iso: string | undefined): number {
@@ -173,49 +145,64 @@ export function sortNotes<T extends { createdAt: string; updatedAt?: string }>(n
   return copy;
 }
 
-export type NearestShowSectionKey = "upcoming" | "past" | "unassigned";
-export type NearestShowSection<T> = { key: NearestShowSectionKey; title: string; notes: T[] };
+type NearestNote = { showId: string | null; showName?: string | null; showDate: string | null; createdAt: string; updatedAt?: string };
+export type NearestShowKey = "upcoming" | "past" | "others";
+export type NearestShowGroup<T> = { showId: string; showName: string | null; showDate: string | null; notes: T[] };
+export type NearestShowSection<T> = {
+  key: NearestShowKey;
+  title: string;
+  count: number;
+  /** 演出區：每場一組（場次小標題＋組內筆記）；其他筆記區為空陣列。 */
+  groups: NearestShowGroup<T>[];
+  /** 其他筆記區的筆記；演出區為空陣列。 */
+  notes: T[];
+};
 
 /**
- * 「最近演出」三區排序（today 以台北 YYYY-MM-DD 傳入）：
- * ① 尚未演出的演出筆記：依演出日期由近到遠，同場依最近更新排；
- * ② 已演完的演出筆記：依演出日期由近到遠（最近演完在前，無日期放最後），同場依最近更新排；
- * ③ 未關聯演出的筆記放最後，依最近更新排。
+ * 「最近演出」三區（today 以台北 YYYY-MM-DD 傳入；演出當天算尚未演出）：
+ * ① 尚未演出：每場一組，場次由近到遠；
+ * ② 其他筆記（看笑營運＋未分類筆記，所有非演出分類；小標題叫「其他筆記」）：不分組，依最近更新；
+ * ③ 已演完：每場一組，最近演完在前，沒日期的場次放最後。
+ * 組內一律依最近更新排；同一天的場次依名稱排。
  */
-export function groupNotesByNearestShow<
-  T extends { showId: string | null; showDate: string | null; createdAt: string; updatedAt?: string },
->(notes: T[], today: string): NearestShowSection<T>[] {
-  const upcoming: T[] = [];
-  const past: T[] = [];
-  const unassigned: T[] = [];
+export function groupNotesByNearestShow<T extends NearestNote>(notes: T[], today: string): NearestShowSection<T>[] {
+  const byShow = new Map<string, NearestShowGroup<T>>();
+  const others: T[] = [];
   for (const n of notes) {
-    if (!n.showId) unassigned.push(n);
-    else if (n.showDate && n.showDate >= today) upcoming.push(n);
-    else past.push(n);
+    if (!n.showId) {
+      others.push(n);
+      continue;
+    }
+    let g = byShow.get(n.showId);
+    if (!g) {
+      g = { showId: n.showId, showName: n.showName ?? null, showDate: n.showDate, notes: [] };
+      byShow.set(n.showId, g);
+    }
+    g.notes.push(n);
   }
-  upcoming.sort((a, b) => {
-    const d = (a.showDate ?? "").localeCompare(b.showDate ?? "");
-    if (d !== 0) return d;
-    if (a.showId !== b.showId) return (a.showId ?? "").localeCompare(b.showId ?? "");
-    return compareUpdatedDesc(a, b);
-  });
-  past.sort((a, b) => {
-    if (a.showDate && b.showDate) {
-      const d = b.showDate.localeCompare(a.showDate);
-      if (d !== 0) return d;
-    } else if (a.showDate) return -1;
-    else if (b.showDate) return 1;
-    if (a.showId !== b.showId) return (a.showId ?? "").localeCompare(b.showId ?? "");
-    return compareUpdatedDesc(a, b);
-  });
-  unassigned.sort(compareUpdatedDesc);
-
+  const groups = [...byShow.values()];
+  for (const g of groups) g.notes.sort(compareUpdatedDesc);
+  const byName = (a: NearestShowGroup<T>, b: NearestShowGroup<T>) =>
+    (a.showName ?? "").localeCompare(b.showName ?? "", "zh-Hant") || a.showId.localeCompare(b.showId);
+  const upcoming = groups
+    .filter((g) => g.showDate && g.showDate >= today)
+    .sort((a, b) => a.showDate!.localeCompare(b.showDate!) || byName(a, b));
+  const past = groups
+    .filter((g) => !g.showDate || g.showDate < today)
+    .sort((a, b) => {
+      if (a.showDate && b.showDate) return b.showDate.localeCompare(a.showDate) || byName(a, b);
+      if (a.showDate) return -1;
+      if (b.showDate) return 1;
+      return byName(a, b);
+    });
+  others.sort(compareUpdatedDesc);
+  const total = (gs: NearestShowGroup<T>[]) => gs.reduce((n, g) => n + g.notes.length, 0);
   const sections: NearestShowSection<T>[] = [
-    { key: "upcoming", title: "尚未演出", notes: upcoming },
-    { key: "past", title: "已演完", notes: past },
-    { key: "unassigned", title: "未關聯演出", notes: unassigned },
+    { key: "upcoming", title: "尚未演出", count: total(upcoming), groups: upcoming, notes: [] },
+    { key: "others", title: "其他筆記", count: others.length, groups: [], notes: others },
+    { key: "past", title: "已演完", count: total(past), groups: past, notes: [] },
   ];
-  return sections.filter((s) => s.notes.length > 0);
+  return sections.filter((s) => s.count > 0);
 }
 
 /** 搜尋筆記標題與內文：以空白切分多關鍵字，不分大小寫，全部命中才符合。 */
@@ -273,25 +260,46 @@ export function parseNoteCard(text: string): NoteCardPreview {
   };
 }
 
-/** 筆記頁網址：v（分頁，預設未關聯演出不寫 v）、show／cat（篩選）、sort（排序）、q（搜尋）。 */
-export function ideasHref(o: {
-  view?: IdeasView;
-  filter?: NoteFilter | null;
-  sort?: NoteSort;
-  q?: string;
-  pick?: boolean;
-} = {}): string {
+/** 筆記頁網址：cat（演出筆記｜看笑營運｜未分類筆記）或 show（演出 id）、archived=1、sort（預設最近演出不寫）、q。 */
+export function ideasHref(o: { archived?: boolean; filter?: NoteFilter | null; sort?: NoteSort; q?: string } = {}): string {
   const q = new URLSearchParams();
-  if (o.view === "archived") q.set("v", "archived");
-  else if (o.view === "all" && !o.filter) q.set("v", "all");
   if (o.filter?.kind === "show") q.set("show", o.filter.showId);
-  else if (o.filter?.kind === "shows") q.set("cat", SHOW_NOTES_CATEGORY);
   else if (o.filter?.kind === "category") q.set("cat", o.filter.category);
-  if (o.sort && o.sort !== "updated_desc") q.set("sort", o.sort);
+  else if (o.filter?.kind === "series") q.set("cat", SHOW_NOTES);
+  if (o.archived) q.set("archived", "1");
+  if (o.sort && o.sort !== DEFAULT_NOTE_SORT) q.set("sort", o.sort);
   if (o.q?.trim()) q.set("q", o.q.trim());
-  if (o.pick) q.set("pick", "shows");
   const s = q.toString();
   return s ? `/ideas?${s}` : "/ideas";
+}
+
+/**
+ * 讀筆記頁網址並判斷要不要導向新網址：舊的 v=（inbox／all／archived）、pick=、舊 cat 值（未分演出、演出類別、
+ * 其他、其他筆記）、看不懂的 cat 或 sort 都會導到等價的新網址（看不懂的就拿掉＝回預設），不會壞頁。
+ */
+export function normalizeIdeasParams(sp: Record<string, string | string[] | undefined>): {
+  archived: boolean;
+  filter: NoteFilter | null;
+  sort: NoteSort;
+  q: string;
+  redirectTo: string | null;
+} {
+  const v = one(sp.v);
+  const archived = one(sp.archived) === "1" || v === "archived";
+  const filter = parseNoteFilter({ cat: sp.cat, show: sp.show });
+  const sort = parseNoteSort(sp.sort);
+  const q = one(sp.q);
+  const canonical = ideasHref({ archived, filter, sort, q });
+  const known = new Set(["cat", "show", "archived", "sort", "q"]);
+  const current = new URLSearchParams();
+  for (const [k, val] of Object.entries(sp)) {
+    if (val === undefined) continue;
+    for (const x of Array.isArray(val) ? val : [val]) current.append(k, x);
+  }
+  const currentHref = current.toString() ? `/ideas?${current}` : "/ideas";
+  const hasUnknown = [...current.keys()].some((k) => !known.has(k));
+  const needs = hasUnknown || currentHref !== canonical;
+  return { archived, filter, sort, q, redirectTo: needs ? canonical : null };
 }
 
 /** 用 id 或完整名稱（去頭尾空白）找演出；找不到回 null。 */

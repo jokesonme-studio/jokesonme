@@ -1,13 +1,24 @@
-// 最後更新：2026-12-13 16:30（台北時間）
-// 誰幫忙的：Claude Code（Claude Opus 5.5）
-// 修改摘要：新增：筆記頁「演出場次」彈跳視窗，依演出類別分組列出有筆記的場次，點了只看那一場（或整個類別）。
+// 最後更新：2026-12-14 08:45（台北時間）
+// 誰幫忙的：OpenBot／Claude Opus 5.5
+// 修改摘要：第三輪：此檔已無任何地方引用（死檔，待柏文決定是否刪除）；改成自帶型別與網址組法，不依賴 note-filter 的新型別。
 // spec idea-library「Filter notes by category or show」。伺服器元件：開關與選項都是網址（pick=shows、show、cat），
 // 不靠 hydration 也能開、能選、能關；Esc 與焦點由 DialogEscape 補上，背景不捲動用 CSS（globals.css .show-modal）。
 import Link from "next/link";
 import { IconClose } from "@/components/icons";
 import DialogEscape from "@/components/dialog-escape";
 import { formatMonthDay } from "@/lib/dates";
-import { ideasHref, type NoteFilter, type ShowGroup } from "@/lib/note-filter";
+
+// 自帶的最小型別（第三輪 note-filter 改版後不再共用）。
+type ShowGroup = { category: string; count: number; shows: { id: string; name: string; performanceDate: string | null; count: number }[] };
+type NoteFilter = { kind: "category"; category: string } | { kind: "show"; showId: string };
+function ideasHref(o: { view: "all" | "archived"; filter?: NoteFilter }): string {
+  const q = new URLSearchParams();
+  if (o.filter?.kind === "show") q.set("show", o.filter.showId);
+  else if (o.filter?.kind === "category") q.set("cat", o.filter.category);
+  if (o.view === "archived") q.set("archived", "1");
+  const s = q.toString();
+  return s ? `/ideas?${s}` : "/ideas";
+}
 
 export default function NoteShowModal(props: {
   groups: ShowGroup[];

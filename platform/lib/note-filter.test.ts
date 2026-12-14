@@ -1,29 +1,26 @@
-// 最後更新：2026-12-14 08:15（台北時間）
-// 誰幫忙的：看笑小柏 worker（Antigravity）
-// 修改摘要：更新測試對齊「看笑營運」與「演出筆記」層次、補上「最近演出」三區排序、allShowOptions 與單行標題拆解驗證。
+// 最後更新：2026-12-14 08:50（台北時間）
+// 誰幫忙的：OpenBot／Claude Opus 5.5
+// 修改摘要：第三輪：測試改成三分類（演出筆記／看笑營運／未分類筆記）、舊參數相容導向、最近演出三區（尚未演出→其他筆記→已演完）依場次分組。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  allShowOptions,
   EXTRA_NOTE_CATEGORIES,
   filterNotes,
   groupNotesByNearestShow,
-  groupShowOptions,
   ideasHref,
   matchesNoteFilter,
   matchesNoteQuery,
-  matchingShowIds,
-  NO_SHOW,
+  normalizeIdeasParams,
   NOTE_CATEGORIES,
   noteCategory,
   noteExcerpt,
   noteFilterLabel,
   noteFilterOptions,
+  parseCategoryInput,
   parseNoteCard,
   parseNoteFilter,
   parseNoteSort,
   resolveShow,
-  SHOW_NOTES_CATEGORY,
   sortNotes,
   validateNoteText,
 } from "./note-filter.ts";
@@ -45,100 +42,116 @@ const notes = [
 ];
 const ids = (list: { id: string }[]) => list.map((n) => n.id);
 
-test("分類：依演出類別，沒演出時支援看笑營運，其餘為未分演出", () => {
-  assert.equal(noteCategory(NOV), "看我笑話");
-  assert.equal(noteCategory(FIX), "現代問題維修中心");
-  assert.equal(noteCategory(SPECIAL), "專場");
-  assert.equal(noteCategory(null, "看笑營運"), "看笑營運");
-  assert.equal(noteCategory(NOV, "看笑營運"), "看我笑話"); // 有演出以演出類別為準
-  assert.equal(noteCategory(null), NO_SHOW);
+test("分類只有三個：有演出＝演出筆記、沒演出標看笑營運＝看笑營運、其餘＝未分類筆記", () => {
+  assert.deepEqual(NOTE_CATEGORIES, ["演出筆記", "看笑營運", "未分類筆記"]);
   assert.deepEqual(EXTRA_NOTE_CATEGORIES, ["看笑營運"]);
-  assert.deepEqual(NOTE_CATEGORIES, ["看我笑話", "現代問題維修中心", "專場", "看笑營運", "未分演出"]);
+  assert.equal(noteCategory(NOV), "演出筆記");
+  assert.equal(noteCategory("s-sp"), "演出筆記");
+  assert.equal(noteCategory(NOV, "看笑營運"), "演出筆記"); // 有演出以演出為準
+  assert.equal(noteCategory(null, "看笑營運"), "看笑營運");
+  assert.equal(noteCategory(null), "未分類筆記");
+  assert.equal(noteCategory(null, "廠商資訊"), "未分類筆記");
 });
 
-test("spec 篩選表：演出筆記、演出系列、單一場次、看笑營運、未分演出與沒篩", () => {
-  assert.deepEqual(ids(filterNotes(notes, { kind: "shows" }, BY_ID)), ["A", "B"]);
-  assert.deepEqual(ids(filterNotes(notes, { kind: "category", category: "看我笑話" }, BY_ID)), ["A"]);
+test("篩選：演出筆記、單一場次、看笑營運、未分類筆記、API 舊的演出類別與沒篩", () => {
+  assert.deepEqual(ids(filterNotes(notes, { kind: "category", category: "演出筆記" }, BY_ID)), ["A", "B"]);
   assert.deepEqual(ids(filterNotes(notes, { kind: "show", showId: "s-fix" }, BY_ID)), ["B"]);
   assert.deepEqual(ids(filterNotes(notes, { kind: "category", category: "看笑營運" }, BY_ID)), ["O"]);
-  assert.deepEqual(ids(filterNotes(notes, { kind: "category", category: "未分演出" }, BY_ID)), ["C"]);
-  assert.deepEqual(ids(filterNotes(notes, { kind: "category", category: "專場" }, BY_ID)), []);
+  assert.deepEqual(ids(filterNotes(notes, { kind: "category", category: "未分類筆記" }, BY_ID)), ["C"]);
+  assert.deepEqual(ids(filterNotes(notes, { kind: "series", series: "看我笑話" }, BY_ID)), ["A"]);
+  assert.deepEqual(ids(filterNotes(notes, { kind: "series", series: "專場" }, BY_ID)), []);
   assert.deepEqual(ids(filterNotes(notes, null, BY_ID)), ["A", "B", "C", "O"]);
+  assert.equal(matchesNoteFilter({ showId: "s-sp" }, { kind: "show", showId: "s-nov" }, BY_ID), false);
 });
 
-test("網址參數：show 優先、接受演出筆記與看笑營運、拒絕舊廠商資訊與亂寫", () => {
+test("分類文字：新值與舊值（未分演出、其他、其他筆記、演出類別）", () => {
+  assert.deepEqual(parseCategoryInput("演出筆記"), { filter: { kind: "category", category: "演出筆記" }, legacy: false });
+  assert.deepEqual(parseCategoryInput("未分類筆記"), { filter: { kind: "category", category: "未分類筆記" }, legacy: false });
+  assert.deepEqual(parseCategoryInput("其他"), { filter: { kind: "category", category: "未分類筆記" }, legacy: true });
+  assert.deepEqual(parseCategoryInput("其他筆記"), { filter: { kind: "category", category: "未分類筆記" }, legacy: true });
+  assert.deepEqual(parseCategoryInput("未分演出"), { filter: { kind: "category", category: "未分類筆記" }, legacy: true });
+  assert.deepEqual(parseCategoryInput("專場"), { filter: { kind: "series", series: "專場" }, legacy: true });
+  assert.equal(parseCategoryInput("廠商資訊"), null);
+  assert.equal(parseCategoryInput("  "), null);
+});
+
+test("網頁網址參數：show 優先、舊的演出類別在網頁當演出筆記、亂寫當沒篩", () => {
   assert.deepEqual(parseNoteFilter({ cat: "專場", show: "s-nov" }), { kind: "show", showId: "s-nov" });
-  assert.deepEqual(parseNoteFilter({ cat: SHOW_NOTES_CATEGORY }), { kind: "shows" });
+  assert.deepEqual(parseNoteFilter({ cat: "演出筆記" }), { kind: "category", category: "演出筆記" });
+  assert.deepEqual(parseNoteFilter({ cat: "看我笑話" }), { kind: "category", category: "演出筆記" });
+  assert.deepEqual(parseNoteFilter({ cat: "未分演出" }), { kind: "category", category: "未分類筆記" });
   assert.deepEqual(parseNoteFilter({ cat: "看笑營運" }), { kind: "category", category: "看笑營運" });
-  assert.equal(parseNoteFilter({ cat: "廠商資訊" }), null);
   assert.equal(parseNoteFilter({ cat: "亂寫" }), null);
   assert.equal(parseNoteFilter({}), null);
   assert.equal(parseNoteFilter({ show: "  " }), null);
-  assert.deepEqual(parseNoteFilter({ cat: ["看我笑話", "專場"] }), { kind: "category", category: "看我笑話" });
+  assert.deepEqual(parseNoteFilter({ cat: ["其他", "專場"] }), { kind: "category", category: "未分類筆記" });
 });
 
-test("換場次後還留不留在清單：演出筆記留全部演出、單場只留那場、看笑營運回空陣列", () => {
-  assert.equal(matchingShowIds(null, SHOWS), null);
-  assert.deepEqual(matchingShowIds({ kind: "shows" }, SHOWS), ["s-nov", "s-fix", "s-sp"]);
-  assert.deepEqual(matchingShowIds({ kind: "show", showId: "s-nov" }, SHOWS), ["s-nov"]);
-  assert.deepEqual(matchingShowIds({ kind: "category", category: "專場" }, SHOWS), ["s-sp"]);
-  assert.deepEqual(matchingShowIds({ kind: "category", category: "看笑營運" }, SHOWS), []);
-  assert.deepEqual(matchingShowIds({ kind: "category", category: "未分演出" }, SHOWS), []);
-  assert.equal(matchesNoteFilter("s-sp", { kind: "show", showId: "s-nov" }, BY_ID), false);
-});
-
-test("篩選選項：noteFilterOptions 含筆數；allShowOptions 列出全部演出並依最新往前排", () => {
-  const list = [...notes, { id: "D", showId: "s-nov", category: null }];
+test("篩選清單選項：三分類固定順序含 0 則、只列有筆記的場次且最新場次在前", () => {
+  const list = [...notes, { id: "D", showId: "s-nov", category: null }, { id: "X", showId: "s-gone", category: null }];
   const o = noteFilterOptions(list, SHOWS);
   assert.deepEqual(o.categories, [
-    { category: "看我笑話", count: 2 },
-    { category: "現代問題維修中心", count: 1 },
-    { category: "專場", count: 0 },
+    { category: "演出筆記", count: 4 },
     { category: "看笑營運", count: 1 },
-    { category: "未分演出", count: 1 },
+    { category: "未分類筆記", count: 1 },
   ]);
-  // allShowOptions 包含 0 則的柏文專場，無日期排最後
-  const all = allShowOptions(list, SHOWS);
-  assert.deepEqual(all.map((s) => [s.name, s.count, s.category]), [
+  assert.deepEqual(o.shows.map((s) => [s.name, s.count, s.series]), [
     ["現代問題維修中心 3", 1, "現代問題維修中心"],
     ["第 2 季 11 月號", 2, "看我笑話"],
-    ["柏文專場", 0, "專場"],
   ]);
+  assert.deepEqual(noteFilterOptions([], SHOWS).categories.map((c) => c.count), [0, 0, 0]);
 });
 
-test("演出場次視窗：依類別固定順序分組、組內沿用日期排序", () => {
-  const list = [...notes, { id: "D", showId: "s-nov" }, { id: "E", showId: "s-sp" }];
-  const groups = groupShowOptions(noteFilterOptions(list, SHOWS).shows);
-  assert.deepEqual(groups.map((g) => [g.category, g.count, g.shows.map((s) => s.id)]), [
-    ["看我笑話", 2, ["s-nov"]],
-    ["現代問題維修中心", 1, ["s-fix"]],
-    ["專場", 1, ["s-sp"]],
-  ]);
-  const OCT = show("s-oct", "第 2 季 10 月號", { series: "看我笑話", performanceDate: "2026-10-16" });
-  const two = groupShowOptions(noteFilterOptions([{ showId: "s-oct" }, { showId: "s-nov" }], [...SHOWS, OCT]).shows);
-  assert.deepEqual(two.map((g) => g.shows.map((s) => s.id)), [["s-nov", "s-oct"]]);
-});
-
-test("篩選名稱：演出筆記、看笑營運、場次名與找不到時防呆名稱", () => {
+test("篩選名稱：全部筆記、三分類、場次名與找不到時防呆名稱", () => {
   const names = new Map([["s-nov", "第 2 季 11 月號"]]);
-  assert.equal(noteFilterLabel(null, names), null);
-  assert.equal(noteFilterLabel({ kind: "shows" }, names), "演出筆記");
-  assert.equal(noteFilterLabel({ kind: "category", category: "看笑營運" }, names), "看笑營運");
+  assert.equal(noteFilterLabel(null, names), "全部筆記");
+  assert.equal(noteFilterLabel({ kind: "category", category: "演出筆記" }, names), "演出筆記");
+  assert.equal(noteFilterLabel({ kind: "category", category: "未分類筆記" }, names), "未分類筆記");
   assert.equal(noteFilterLabel({ kind: "show", showId: "s-nov" }, names), "第 2 季 11 月號");
   assert.equal(noteFilterLabel({ kind: "show", showId: "s-gone" }, names), "這場演出");
 });
 
-test("筆記頁網址：預設未關聯演出不帶 v、支援 all／archived／shows／cat／show／sort／q 且來回一致", () => {
+test("筆記頁網址：預設（全部＋最近演出）不帶參數；cat 用演出筆記／看笑營運／未分類筆記；來回一致", () => {
   assert.equal(ideasHref(), "/ideas");
-  assert.equal(ideasHref({ view: "inbox", filter: null }), "/ideas");
-  assert.equal(ideasHref({ view: "all", sort: "nearest_show" }), "/ideas?v=all&sort=nearest_show");
-  assert.equal(ideasHref({ filter: { kind: "shows" } }), "/ideas?cat=%E6%BC%94%E5%87%BA%E7%AD%86%E8%A8%98");
+  assert.equal(ideasHref({ sort: "nearest_show" }), "/ideas");
+  assert.equal(ideasHref({ sort: "updated_desc" }), "/ideas?sort=updated_desc");
+  assert.equal(ideasHref({ filter: { kind: "category", category: "未分類筆記" } }), `/ideas?cat=${encodeURIComponent("未分類筆記")}`);
   assert.equal(ideasHref({ filter: { kind: "show", showId: "s-nov" } }), "/ideas?show=s-nov");
-  assert.equal(ideasHref({ view: "archived", filter: { kind: "show", showId: "s-nov" } }), "/ideas?v=archived&show=s-nov");
-  const href = ideasHref({ filter: { kind: "category", category: "看笑營運" }, sort: "nearest_show" });
-  const sp = Object.fromEntries(new URL(href, "http://x").searchParams);
-  assert.deepEqual(parseNoteFilter(sp), { kind: "category", category: "看笑營運" });
-  assert.equal(parseNoteSort(sp.sort), "nearest_show");
+  assert.equal(ideasHref({ archived: true }), "/ideas?archived=1");
+  for (const filter of [
+    { kind: "category", category: "演出筆記" },
+    { kind: "category", category: "看笑營運" },
+    { kind: "category", category: "未分類筆記" },
+    { kind: "show", showId: "s-nov" },
+  ] as const) {
+    const href = ideasHref({ filter, sort: "created_asc", q: "音響" });
+    const sp = Object.fromEntries(new URL(href, "http://x").searchParams);
+    assert.deepEqual(parseNoteFilter(sp), filter);
+    assert.equal(parseNoteSort(sp.sort), "created_asc");
+    assert.equal(normalizeIdeasParams(sp).redirectTo, null, href);
+  }
+});
+
+test("舊網址安全導回：v=、pick=、舊 cat 值、看不懂的參數都導到新網址，新網址不再導", () => {
+  const n = (sp: Record<string, string | string[]>) => normalizeIdeasParams(sp).redirectTo;
+  assert.equal(n({}), null);
+  assert.equal(n({ v: "inbox" }), "/ideas");
+  assert.equal(n({ v: "all", sort: "nearest_show" }), "/ideas");
+  assert.equal(n({ v: "archived" }), "/ideas?archived=1");
+  assert.equal(n({ v: "archived", show: "s-nov" }), "/ideas?show=s-nov&archived=1");
+  assert.equal(n({ cat: "未分演出" }), `/ideas?cat=${encodeURIComponent("未分類筆記")}`);
+  assert.equal(n({ cat: "看我笑話" }), `/ideas?cat=${encodeURIComponent("演出筆記")}`);
+  assert.equal(n({ cat: "廠商資訊" }), "/ideas");
+  assert.equal(n({ pick: "shows" }), "/ideas");
+  assert.equal(n({ sort: "weird" }), "/ideas");
+  assert.equal(n({ sort: "nearest_show" }), "/ideas");
+  assert.equal(n({ cat: "其他" }), `/ideas?cat=${encodeURIComponent("未分類筆記")}`);
+  assert.equal(n({ cat: "看笑營運" }), null);
+  assert.equal(n({ cat: "未分類筆記" }), null);
+  assert.equal(n({ show: "s-nov", q: "音響" }), null);
+  const r = normalizeIdeasParams({ v: "archived", cat: "專場" });
+  assert.equal(r.archived, true);
+  assert.deepEqual(r.filter, { kind: "category", category: "演出筆記" });
 });
 
 test("排序：最近更新、建立時間新→舊、建立時間舊→新", () => {
@@ -147,38 +160,48 @@ test("排序：最近更新、建立時間新→舊、建立時間舊→新", ()
     { id: "newest", createdAt: "2026-12-08T00:00:00Z", updatedAt: "2026-12-08T00:00:00Z" },
     { id: "mid", createdAt: "2026-12-05T00:00:00Z", updatedAt: "2026-12-06T00:00:00Z" },
   ];
-  assert.equal(parseNoteSort(undefined), "updated_desc");
-  assert.equal(parseNoteSort("nearest_show"), "nearest_show");
-  assert.equal(parseNoteSort("weird"), "updated_desc");
+  assert.equal(parseNoteSort(undefined), "nearest_show"); // 預設最近演出
+  assert.equal(parseNoteSort("updated_desc"), "updated_desc");
+  assert.equal(parseNoteSort("weird"), "nearest_show");
   assert.deepEqual(ids(sortNotes(items, "updated_desc")), ["old-edited", "newest", "mid"]);
   assert.deepEqual(ids(sortNotes(items, "created_desc")), ["newest", "mid", "old-edited"]);
   assert.deepEqual(ids(sortNotes(items, "created_asc")), ["old-edited", "mid", "newest"]);
 });
 
-test("最近演出三區排序：① 尚未演出由近到遠、② 已演完由近到遠、③ 未關聯最後，同場依最近更新", () => {
+test("最近演出三區：① 尚未演出由近到遠 ② 其他筆記依最近更新 ③ 已演完最近演完在前；每場一組、組內依最近更新", () => {
   const items = [
     { id: "un-old", showId: null, showDate: null, createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z" },
     { id: "un-new", showId: null, showDate: null, createdAt: "2026-12-02T00:00:00Z", updatedAt: "2026-12-13T00:00:00Z" },
-    { id: "up-far", showId: "s-mar", showDate: "2027-03-14", createdAt: "2026-12-10T00:00:00Z", updatedAt: "2026-12-10T00:00:00Z" },
-    { id: "up-near-old", showId: "s-dec", showDate: "2026-12-20", createdAt: "2026-12-08T00:00:00Z", updatedAt: "2026-12-09T00:00:00Z" },
-    { id: "up-near-new", showId: "s-dec", showDate: "2026-12-20", createdAt: "2026-12-07T00:00:00Z", updatedAt: "2026-12-12T00:00:00Z" },
-    { id: "up-today", showId: "s-today", showDate: "2026-12-14", createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z" },
-    { id: "past-far", showId: "s-oct", showDate: "2026-10-16", createdAt: "2026-10-01T00:00:00Z", updatedAt: "2026-10-01T00:00:00Z" },
-    { id: "past-recent", showId: "s-nov", showDate: "2026-11-22", createdAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z" },
-    { id: "past-nodate", showId: "s-nd", showDate: null, createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z" },
+    { id: "up-far", showId: "s-mar", showName: "三月場", showDate: "2027-03-14", createdAt: "2026-12-10T00:00:00Z", updatedAt: "2026-12-10T00:00:00Z" },
+    { id: "up-near-old", showId: "s-dec", showName: "十二月場", showDate: "2026-12-20", createdAt: "2026-12-08T00:00:00Z", updatedAt: "2026-12-09T00:00:00Z" },
+    { id: "up-near-new", showId: "s-dec", showName: "十二月場", showDate: "2026-12-20", createdAt: "2026-12-07T00:00:00Z", updatedAt: "2026-12-12T00:00:00Z" },
+    { id: "up-today", showId: "s-today", showName: "今天場", showDate: "2026-12-14", createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z" },
+    { id: "past-far", showId: "s-oct", showName: "十月場", showDate: "2026-10-16", createdAt: "2026-10-01T00:00:00Z", updatedAt: "2026-10-01T00:00:00Z" },
+    { id: "past-recent", showId: "s-nov", showName: "十一月場", showDate: "2026-11-22", createdAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z" },
+    { id: "past-nodate", showId: "s-nd", showName: "沒日期", showDate: null, createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z" },
+    { id: "past-recent-2", showId: "s-nov", showName: "十一月場", showDate: "2026-11-22", createdAt: "2026-11-02T00:00:00Z", updatedAt: "2026-12-11T00:00:00Z" },
   ];
   const sections = groupNotesByNearestShow(items, "2026-12-14");
   assert.deepEqual(
-    sections.map((s) => [s.key, s.title, ids(s.notes)]),
+    sections.map((s) => [s.key, s.title, s.count, s.groups.map((g) => [g.showName, g.showDate, ids(g.notes)]), ids(s.notes)]),
     [
-      ["upcoming", "尚未演出", ["up-today", "up-near-new", "up-near-old", "up-far"]],
-      ["past", "已演完", ["past-recent", "past-far", "past-nodate"]],
-      ["unassigned", "未關聯演出", ["un-new", "un-old"]],
+      ["upcoming", "尚未演出", 4, [
+        ["今天場", "2026-12-14", ["up-today"]],
+        ["十二月場", "2026-12-20", ["up-near-new", "up-near-old"]],
+        ["三月場", "2027-03-14", ["up-far"]],
+      ], []],
+      ["others", "其他筆記", 2, [], ["un-new", "un-old"]],
+      ["past", "已演完", 4, [
+        ["十一月場", "2026-11-22", ["past-recent-2", "past-recent"]],
+        ["十月場", "2026-10-16", ["past-far"]],
+        ["沒日期", null, ["past-nodate"]],
+      ], []],
     ],
   );
-  // 若只篩某一場，只輸出有資料的區塊
+  // 只篩某一場：只輸出有資料的區塊與那一組
   const single = groupNotesByNearestShow([items[3], items[4]], "2026-12-14");
-  assert.deepEqual(single.map((s) => [s.key, ids(s.notes)]), [["upcoming", ["up-near-new", "up-near-old"]]]);
+  assert.deepEqual(single.map((s) => [s.key, s.groups.length, ids(s.groups[0].notes)]), [["upcoming", 1, ["up-near-new", "up-near-old"]]]);
+  assert.deepEqual(groupNotesByNearestShow([], "2026-12-14"), []);
 });
 
 test("搜尋：多關鍵字不分大小寫、空白不濾", () => {
