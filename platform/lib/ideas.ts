@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 08:08（台北時間）
-// 誰幫忙的：看笑小柏 worker（Antigravity）
-// 修改摘要：移除 imageUrl 欄位，保留非演出分類（看笑營運）與最後更新時間（updatedAt）。
+// 最後更新：2026-12-14 10:35（台北時間）
+// 誰幫忙的：OpenBot／Claude Opus 5.5
+// 修改摘要：第八輪：新增 autosaveIdea（網頁自動儲存：用瀏覽器先產生的 id 建立、重送不重複；之後依 id 更新，帶 updated_at 偵測別處改過的衝突）。
 //
 // 靈感（spec: idea-library）。群組「#」指令與網頁都會建立；可指派到演出、分類、封存。
 import { db, type Actor } from "./supabase.ts";
@@ -83,4 +83,66 @@ export async function insertIdea(
     .single<Row>();
   if (error) throw new Error(`insert idea: ${error.message}`);
   return toIdea(data);
+}
+
+export type AutosaveInput = {
+  id: string | null;
+  newId: string | null;
+  text: string;
+  setScope: boolean;
+  showId: string | null;
+  category: ExtraNoteCategory | null;
+  baseUpdatedAt: string | null;
+  force: boolean;
+};
+
+export type AutosaveOutcome =
+  | { ok: true; id: string; updatedAt: string; createdAt: string; created: boolean; showId: string | null; category: ExtraNoteCategory | null }
+  | { ok: false; kind: "conflict"; current: { text: string; updatedAt: string } }
+  | { ok: false; kind: "gone" };
+
+/**
+ * 網頁自動儲存（spec idea-library）：id 空＝建立一則；有 id＝更新內容（setScope 才改分類）。
+ * 更新時若帶 baseUpdatedAt 且不是 force，只有資料庫的 updated_at 還等於它才寫入；
+ * 不相等代表別處（另一個分頁）剛改過，回 conflict，不覆蓋。updated_at 由資料庫 trigger 照常更新。
+ * text 要先檢查過（validateNoteText）。LINE /筆記與 Claude 外掛只會新增，不會跟這裡互相覆蓋。
+ */
+export async function autosaveIdea(actor: Actor, authorUserId: string, input: AutosaveInput): Promise<AutosaveOutcome> {
+  const showId = input.showId && UUID_RE.test(input.showId) ? input.showId : null;
+  const category = showId ? null : (input.category ?? null);
+  if (!input.id) {
+    const newId = input.newId && UUID_RE.test(input.newId) ? input.newId : undefined;
+    const ins = await db(actor)
+      .from("ideas")
+      .insert({ ...(newId ? { id: newId } : {}), text: input.text, author_user_id: authorUserId, show_id: showId, category })
+      .select(COLUMNS)
+      .single<Row>();
+    if (!ins.error) {
+      const idea = toIdea(ins.data);
+      return { ok: true, id: idea.id, updatedAt: idea.updatedAt, createdAt: idea.createdAt, created: true, showId: idea.showId, category: idea.category };
+    }
+    // 同一個 newId 已經建立過（例如關分頁時送出的請求其實成功了、草稿還原後重送）→ 改成更新那一則，不重複建立
+    if (ins.error.code !== "23505" || !newId) throw new Error(`insert idea: ${ins.error.message}`);
+    return autosaveIdea(actor, authorUserId, { ...input, id: newId, newId: null, baseUpdatedAt: null, force: true });
+  }
+  if (!UUID_RE.test(input.id)) return { ok: false, kind: "gone" };
+  const patch: Record<string, string | null> = { text: input.text };
+  if (input.setScope) {
+    patch.show_id = showId;
+    patch.category = category;
+  }
+  let q = db(actor).from("ideas").update(patch).eq("id", input.id);
+  if (input.baseUpdatedAt && !input.force) q = q.eq("updated_at", input.baseUpdatedAt);
+  const { data, error } = await q.select("id, updated_at, created_at, show_id, category").returns<{ id: string; updated_at: string; created_at: string; show_id: string | null; category: string | null }[]>();
+  if (error) throw new Error(`autosave idea: ${error.message}`);
+  const row = data?.[0];
+  if (row) {
+    return {
+      ok: true, id: row.id, updatedAt: row.updated_at, createdAt: row.created_at, created: false,
+      showId: row.show_id, category: isExtraNoteCategory(row.category) ? row.category : null,
+    };
+  }
+  const current = await getIdea(actor, input.id);
+  if (!current) return { ok: false, kind: "gone" };
+  return { ok: false, kind: "conflict", current: { text: current.text, updatedAt: current.updatedAt } };
 }

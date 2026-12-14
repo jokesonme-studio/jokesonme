@@ -1,11 +1,11 @@
-// 最後更新：2026-12-14 09:20（台北時間）
+// 最後更新：2026-12-14 11:15（台北時間）
 // 誰幫忙的：OpenBot／Claude Opus 5.5
-// 修改摘要：第六輪：區塊標題定案風格 B，拿掉預覽參數 hs。第四輪：預設排序改回最近更新、傳入工具列三場快捷演出。第三輪：預設全部筆記；分類只剩演出筆記／看笑營運／未分類筆記；舊網址參數（v=、pick=、舊 cat）導向新網址。
+// 修改摘要：第八輪：在「演出筆記」篩選下新增時預帶最近一場即將演出；傳入伺服器時間（卡片相對時間）與登入者 id（自動儲存草稿分人存）。第六輪：區塊標題定案風格 B，拿掉預覽參數 hs。第四輪：預設排序改回最近更新、傳入工具列三場快捷演出。第三輪：預設全部筆記；分類只剩演出筆記／看笑營運／未分類筆記；舊網址參數（v=、pick=、舊 cat）導向新網址。
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requirePage } from "@/lib/auth/current";
 import { listIdeas } from "@/lib/ideas";
-import { filterNotes, isExtraNoteCategory, noteFilterLabel, noteFilterOptions, normalizeIdeasParams, quickUpcomingShows } from "@/lib/note-filter";
+import { filterNotes, isExtraNoteCategory, noteFilterLabel, noteFilterOptions, normalizeIdeasParams, quickUpcomingShows, SHOW_NOTES } from "@/lib/note-filter";
 import { listPerformances, pickableShows, seriesOf, toPickerData } from "@/lib/shows";
 import { listUsers, nameMap } from "@/lib/todos";
 import { todayInTaipei } from "@/lib/dates";
@@ -65,8 +65,15 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
     };
   });
 
-  // 防呆：無效的 show 參數不帶入新增表單的預設演出（延續 1539069）
-  const composerShowId = selectedShowId && showsById.has(selectedShowId) ? selectedShowId : null;
+  // 防呆：無效的 show 參數不帶入新增表單的預設演出（延續 1539069）。
+  // 在「演出筆記」分類下新增：預帶最近一場即將演出（使用者可改；沒有即將演出就讓使用者自己挑）
+  const quickShows = quickUpcomingShows(shows, today);
+  const composerShowId =
+    selectedShowId && showsById.has(selectedShowId)
+      ? selectedShowId
+      : filter?.kind === "category" && filter.category === SHOW_NOTES
+        ? (quickShows[0]?.id ?? null)
+        : null;
   const composerCategory = filter?.kind === "category" && isExtraNoteCategory(filter.category) ? filter.category : null;
 
   return (
@@ -87,8 +94,9 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
         showMetaById={showMetaById}
         options={options}
         counts={{ all: active.length, archived: archived.length }}
-        quickShows={quickUpcomingShows(shows, today)}
+        quickShows={quickShows}
         today={today}
+        now={new Date().toISOString()}
         archived={params.archived}
         filter={filter}
         filterLabel={noteFilterLabel(filter, showNames)}
@@ -97,6 +105,7 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
         composerShowId={composerShowId}
         composerCategory={composerCategory}
         me={displayName(me)}
+        meId={me.id}
       />
     </main>
   );

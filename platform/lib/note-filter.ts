@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 09:25（台北時間）
+// 最後更新：2026-12-14 10:10（台北時間）
 // 誰幫忙的：OpenBot／Claude Opus 5.5
-// 修改摘要：第六輪：新增 noteDetailParts（詳情視窗的標題與內容拆法）。第五輪：演出清單改成只列即將演出＋今年，其他年份改用 splitShowPicker 收進彈窗（matchesShowQuery 搜尋）。第四輪：預設排序改回最近更新；新增演出清單分組（即將演出＋依年份、可搜尋）與工具列三場快捷演出。第三輪：分類只剩「演出筆記／看笑營運／未分類筆記」、拿掉未關聯演出、預設排序改最近演出（尚未演出→其他筆記→已演完）並依場次分組、網址參數簡化與舊參數相容。
+// 修改摘要：第八輪：詳情長標題改成完整首行且內文不再重複（noteDetailParts）；新增卡片相對時間、搜尋命中標示與命中前後文、卡片場次標籤短名。第六輪：新增 noteDetailParts（詳情視窗的標題與內容拆法）。第五輪：演出清單改成只列即將演出＋今年，其他年份改用 splitShowPicker 收進彈窗（matchesShowQuery 搜尋）。第四輪：預設排序改回最近更新；新增演出清單分組（即將演出＋依年份、可搜尋）與工具列三場快捷演出。第三輪：分類只剩「演出筆記／看笑營運／未分類筆記」、拿掉未關聯演出、預設排序改最近演出（尚未演出→其他筆記→已演完）並依場次分組、網址參數簡化與舊參數相容。
 //
 // 筆記的分類、篩選、排序與卡片摘要（change notes-claude-tools-and-filter；spec idea-library、claude-ticket-tools）。
 // 分類只有三個：有掛演出＝演出筆記；沒掛演出且 category＝看笑營運＝看笑營運；其餘一律＝未分類筆記。
@@ -296,15 +296,95 @@ export type NoteCardPreview = {
 
 /**
  * 詳情視窗用：標題＝卡片預覽的標題（# 開頭、單行短筆記或簡短首行），內容＝標題那一行之後的原文（保留 Markdown）。
- * 沒有明顯標題（首行太長、清單、引用、網址）時，標題取第一行開頭 30 字，內容仍是完整原文。
+ * 沒有明顯標題（首行很長、清單、引用）時，標題直接用完整的第一行（去掉清單／引用符號），內容從第二行開始，不重複顯示。
+ * 首行是網址時標題用網址摘要，內容保留全文（讓網址仍可點）。
  */
 export function noteDetailParts(text: string): { title: string; body: string } {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   const firstIdx = lines.findIndex((l) => l.trim().length > 0);
   if (firstIdx === -1) return { title: "（空白筆記）", body: "" };
   const preview = parseNoteCard(text);
-  if (preview.title) return { title: preview.title, body: lines.slice(firstIdx + 1).join("\n").trim() };
-  return { title: noteExcerpt(stripInlineMd(lines[firstIdx].trim().replace(/^([-*>]|\d{1,3}[.)])\s*/, "")), 30), body: text.trim() };
+  const rest = lines.slice(firstIdx + 1).join("\n").trim();
+  if (preview.title) return { title: preview.title, body: rest };
+  const first = lines[firstIdx].trim();
+  if (/^https?:\/\//.test(first)) return { title: noteExcerpt(first, 60), body: text.trim() };
+  return { title: stripInlineMd(first.replace(/^([-*>]|\d{1,3}[.)])\s*/, "")), body: rest };
+}
+
+/** 卡片底部的相對時間：剛剛／N 分鐘前／N 小時前／N 天前（7 天內）；更早寫日期（今年 M/D，跨年 YYYY/M/D，台北時間）。 */
+export function relativeTime(iso: string, nowMs: number): string {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return "";
+  const diff = Math.max(0, nowMs - t);
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return "剛剛";
+  if (min < 60) return `${min} 分鐘前`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr} 小時前`;
+  const day = Math.floor(hr / 24);
+  if (day < 7) return `${day} 天前`;
+  const tp = new Date(t + 8 * 3600000);
+  const np = new Date(nowMs + 8 * 3600000);
+  const md = `${tp.getUTCMonth() + 1}/${tp.getUTCDate()}`;
+  return tp.getUTCFullYear() === np.getUTCFullYear() ? md : `${tp.getUTCFullYear()}/${md}`;
+}
+
+/** 搜尋關鍵字（空白切分、轉小寫、去重，長的先比對，避免短字搶走長字的標示）。 */
+function queryTokens(query: string): string[] {
+  return [...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))].sort((a, b) => b.length - a.length);
+}
+
+/** 把文字切成命中／非命中片段（不分大小寫），給 <mark> 標示用；沒有關鍵字就整段回傳。 */
+export function highlightSegments(text: string, query: string): { text: string; hit: boolean }[] {
+  const tokens = queryTokens(query);
+  if (tokens.length === 0 || !text) return text ? [{ text, hit: false }] : [];
+  const lower = text.toLowerCase();
+  const out: { text: string; hit: boolean }[] = [];
+  let i = 0;
+  let plainStart = 0;
+  while (i < text.length) {
+    const tok = tokens.find((t) => lower.startsWith(t, i));
+    if (tok) {
+      if (i > plainStart) out.push({ text: text.slice(plainStart, i), hit: false });
+      out.push({ text: text.slice(i, i + tok.length), hit: true });
+      i += tok.length;
+      plainStart = i;
+    } else {
+      i += 1;
+    }
+  }
+  if (plainStart < text.length) out.push({ text: text.slice(plainStart), hit: false });
+  return out;
+}
+
+/**
+ * 卡片命中前後文：搜尋時，如果命中的字不在卡片看得到的前段（標題＋內文前 visible 字），
+ * 回傳「…前文命中字後文…」讓人看得出為什麼符合；看得到或沒命中就回 null。
+ */
+export function noteHitSnippet(text: string, query: string, visible = 90, radius = 22): string | null {
+  const tokens = queryTokens(query);
+  if (tokens.length === 0) return null;
+  const preview = parseNoteCard(text);
+  const flat = [preview.title ?? "", preview.body].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+  const lower = flat.toLowerCase();
+  const positions = tokens.map((t) => lower.indexOf(t)).filter((p) => p >= 0);
+  if (positions.length === 0) return null;
+  if (positions.some((p) => p < visible)) return null;
+  const at = Math.min(...positions);
+  const start = Math.max(0, at - radius);
+  const end = Math.min(flat.length, at + radius * 2);
+  return `${start > 0 ? "…" : ""}${flat.slice(start, end).trim()}${end < flat.length ? "…" : ""}`;
+}
+
+/**
+ * 卡片／詳情的場次標籤：「日期＋短名」，例如「【假資料】看我笑話 12 月場」2026-12-20 →「12/20 12 月場」。
+ * 短名＝拿掉【…】標記，再拿掉開頭的主系列「看我笑話」（剩下空的就保留原名）；沒有日期只回短名。
+ */
+export function showTagLabel(name: string | null, performanceDate: string | null): string {
+  const base = shortShowName(name ?? SHOW_NOTES);
+  const short = base.replace(/^看我笑話\s*/, "").trim() || base;
+  if (!performanceDate) return short;
+  return `${Number(performanceDate.slice(5, 7))}/${Number(performanceDate.slice(8, 10))} ${short}`;
 }
 
 /** 把筆記文字整理成卡片預覽：拆出標題（# 開頭、單行短筆記、或簡短首行）與清理後內文，不擷取圖片。 */

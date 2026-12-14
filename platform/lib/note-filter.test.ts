@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 09:25（台北時間）
+// 最後更新：2026-12-14 10:10（台北時間）
 // 誰幫忙的：OpenBot／Claude Opus 5.5
-// 修改摘要：第六輪：補詳情視窗標題／內容拆法測試。第五輪：演出清單測試改成「即將演出＋今年／其他年份收彈窗」與搜尋。第四輪：預設排序改回最近更新，補演出清單分組（即將演出＋年份＋搜尋）與三場快捷演出測試。第三輪：測試改成三分類（演出筆記／看笑營運／未分類筆記）、舊參數相容導向、最近演出三區（尚未演出→其他筆記→已演完）依場次分組。
+// 修改摘要：第八輪：詳情長標題改測完整首行且內文不重複；補相對時間、搜尋命中標示／前後文、場次短名標籤測試。第六輪：補詳情視窗標題／內容拆法測試。第五輪：演出清單測試改成「即將演出＋今年／其他年份收彈窗」與搜尋。第四輪：預設排序改回最近更新，補演出清單分組（即將演出＋年份＋搜尋）與三場快捷演出測試。第三輪：測試改成三分類（演出筆記／看笑營運／未分類筆記）、舊參數相容導向、最近演出三區（尚未演出→其他筆記→已演完）依場次分組。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -20,6 +20,10 @@ import {
   parseNoteCard,
   matchesShowQuery,
   noteDetailParts,
+  relativeTime,
+  highlightSegments,
+  noteHitSnippet,
+  showTagLabel,
   splitShowPicker,
   quickUpcomingShows,
   shortShowName,
@@ -290,14 +294,53 @@ test("摘要：換行壓成空白、超過長度加…", () => {
   assert.equal(noteExcerpt("一二三", 3), "一二三");
 });
 
-test("詳情視窗：標題取筆記標題、內容是其後原文；沒有明顯標題時取首行開頭當標題、內容保留全文", () => {
+test("詳情視窗：標題取筆記標題、內容是其後原文；沒有明顯標題時標題是完整首行、內容從第二行起不重複", () => {
   assert.deepEqual(noteDetailParts("# 開場段子\n\n**第一句**要快"), { title: "開場段子", body: "**第一句**要快" });
   assert.deepEqual(noteDetailParts("跨年倒數流程\n23:58 全員上台"), { title: "跨年倒數流程", body: "23:58 全員上台" });
   assert.deepEqual(noteDetailParts("只有一行的筆記"), { title: "只有一行的筆記", body: "" });
-  const long = "這是一段很長很長的第一行，".repeat(6) + "\n第二行";
-  const p = noteDetailParts(long);
-  assert.ok(p.title.endsWith("…") && [...p.title].length === 31);
-  assert.equal(p.body, long);
-  assert.deepEqual(noteDetailParts("- 清單一\n- 清單二"), { title: "清單一", body: "- 清單一\n- 清單二" });
+  const firstLine = "這是一段很長很長的第一行，".repeat(6);
+  const p = noteDetailParts(firstLine + "\n第二行");
+  assert.equal(p.title, firstLine);
+  assert.equal(p.body, "第二行");
+  assert.deepEqual(noteDetailParts("- 清單一\n- 清單二"), { title: "清單一", body: "- 清單二" });
+  assert.deepEqual(noteDetailParts("https://example.com/a\n說明"), { title: "https://example.com/a", body: "https://example.com/a\n說明" });
   assert.deepEqual(noteDetailParts("  \n  "), { title: "（空白筆記）", body: "" });
+});
+
+test("卡片相對時間：剛剛／分鐘／小時／天，超過 7 天寫日期（台北時間，跨年加年份）", () => {
+  const now = Date.parse("2026-12-14T02:00:00Z");
+  assert.equal(relativeTime("2026-12-14T01:59:40Z", now), "剛剛");
+  assert.equal(relativeTime("2026-12-14T01:55:00Z", now), "5 分鐘前");
+  assert.equal(relativeTime("2026-12-13T23:00:00Z", now), "3 小時前");
+  assert.equal(relativeTime("2026-12-11T02:00:00Z", now), "3 天前");
+  assert.equal(relativeTime("2026-11-30T17:00:00Z", now), "12/1");
+  assert.equal(relativeTime("2025-03-02T00:00:00+00:00", now), "2025/3/2");
+  assert.equal(relativeTime("2026-12-14T03:00:00Z", now), "剛剛");
+  assert.equal(relativeTime("壞掉", now), "");
+});
+
+test("搜尋命中標示：不分大小寫、多關鍵字、長字優先", () => {
+  assert.deepEqual(highlightSegments("Hello 開場 hello", "hello"), [
+    { text: "Hello", hit: true }, { text: " 開場 ", hit: false }, { text: "hello", hit: true },
+  ]);
+  assert.deepEqual(highlightSegments("開場段子", "開 開場"), [{ text: "開場", hit: true }, { text: "段子", hit: false }]);
+  assert.deepEqual(highlightSegments("沒命中", "xyz"), [{ text: "沒命中", hit: false }]);
+  assert.deepEqual(highlightSegments("文字", ""), [{ text: "文字", hit: false }]);
+  assert.deepEqual(highlightSegments("", "a"), []);
+});
+
+test("搜尋命中前後文：命中字在卡片前段看得到就不用；藏在後面才回傳前後文", () => {
+  assert.equal(noteHitSnippet("# 開場段子\n內容", "開場"), null);
+  const long = "# 標題\n" + "前".repeat(120) + "關鍵字" + "後".repeat(60);
+  const snip = noteHitSnippet(long, "關鍵字");
+  assert.ok(snip && snip.startsWith("…") && snip.includes("關鍵字") && snip.endsWith("…"));
+  assert.equal(noteHitSnippet("abc", "zzz"), null);
+  assert.equal(noteHitSnippet("abc", " "), null);
+});
+
+test("場次標籤：日期＋短名，拿掉【假資料】與開頭的「看我笑話」", () => {
+  assert.equal(showTagLabel("【假資料】看我笑話 12 月場", "2026-12-20"), "12/20 12 月場");
+  assert.equal(showTagLabel("【假資料】跨年專場", "2026-12-31"), "12/31 跨年專場");
+  assert.equal(showTagLabel("看我笑話", "2027-01-04"), "1/4 看我笑話");
+  assert.equal(showTagLabel("現代問題維修中心 3", null), "現代問題維修中心 3");
 });
