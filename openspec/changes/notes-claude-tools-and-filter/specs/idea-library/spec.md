@@ -1,7 +1,7 @@
 <!--
-最後更新：2026-12-14 15:55（台北時間）
+最後更新：2026-12-14 15:32（台北時間）
 誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
-修改摘要：第十輪：新增「Keep-style note screen」（點開預設閱讀、點內文就地編輯、底部純 icon 列與分類 icon 抽屜、visualViewport 鍵盤浮動），詳情／表單相關敘述改成同一個筆記畫面。前一版：第八輪＋審查補修＋自訂分類（分類、篩選與排序、自動儲存、/api/notes/autosave 規則）。
+修改摘要：第十一輪：新增筆記鈕各畫面只留一顆（手機懸浮、桌機工具列）；按「＋」先跳置中分類視窗再開筆記；筆記畫面的分類視窗改為手機桌機一律置中。第十輪：新增「Keep-style note screen」（點開預設閱讀、點內文就地編輯、底部純 icon 列與分類 icon 抽屜、visualViewport 鍵盤浮動），詳情／表單相關敘述改成同一個筆記畫面。前一版：第八輪＋審查補修＋自訂分類（分類、篩選與排序、自動儲存、/api/notes/autosave 規則）。
 -->
 ## ADDED Requirements
 
@@ -17,7 +17,7 @@ Every note SHALL belong to exactly one category: 「演出筆記」 when it is o
 ---
 ### Requirement: Custom note categories
 
-Any member with notes access SHALL be able to add a category from the category drawer of the note screen (「＋ 新增分類」). The name SHALL be trimmed, SHALL be 1 to 20 characters without line breaks, and SHALL NOT be one of the reserved names 演出筆記, 未分類筆記, 全部, 全部筆記, 已封存, 未分演出, 其他, 其他筆記, 看我笑話, 現代問題維修中心, 專場; the database SHALL enforce the same rules and the uniqueness of names. When the name already exists the existing category SHALL simply be chosen. A newly added category SHALL be applied to the note being edited at once (and saved by autosave), and SHALL stay in the category drawer and the filter list even while it has no notes. Categories SHALL NOT be renamed or deleted in this change. Every new category SHALL be recorded in the audit log with its creator.
+Any member with notes access SHALL be able to add a category from the category window of the note screen or of 「＋」 (「＋ 新增分類」). The name SHALL be trimmed, SHALL be 1 to 20 characters without line breaks, and SHALL NOT be one of the reserved names 演出筆記, 未分類筆記, 全部, 全部筆記, 已封存, 未分演出, 其他, 其他筆記, 看我笑話, 現代問題維修中心, 專場; the database SHALL enforce the same rules and the uniqueness of names. When the name already exists the existing category SHALL simply be chosen. A newly added category SHALL be applied to the note being edited at once (and saved by autosave), and SHALL stay in the category window and the filter list even while it has no notes. Categories SHALL NOT be renamed or deleted in this change. Every new category SHALL be recorded in the audit log with its creator.
 
 ##### Example: adding categories
 
@@ -31,8 +31,8 @@ Any member with notes access SHALL be able to add a category from the category d
 
 #### Scenario: Add a category while writing a note
 
-- **WHEN** a member writing a new note taps the category icon, presses 「＋ 新增分類」, types 「募資」 and presses Enter
-- **THEN** 募資 is selected for this note, the note is saved under 募資, and 募資 appears in the filter list
+- **WHEN** a member presses 「＋」, presses 「＋ 新增分類」 in the centred category window, types 「募資」 and presses Enter
+- **THEN** a new note opens for editing with 募資 selected, the note is saved under 募資 once typed, and 募資 appears in the filter list
 
 ---
 ### Requirement: Filter and sort notes
@@ -56,8 +56,8 @@ Opening a note SHALL use one screen modelled on Google Keep, keeping the site's 
 
 - Opening an existing, non-archived note SHALL show it for reading: Markdown rendered, links clickable, no keyboard raised.
 - Tapping or clicking any text that is not a link SHALL switch to editing in place, without a separate edit button or page: a title field and a body field in the same type sizes as when reading, focused with the caret at the tapped character, and the tapped line kept at the same height on screen. Tapping a link SHALL open the link and stay in reading.
-- 「＋」 SHALL open a new note already editing with the title focused. An archived note SHALL open read-only; tapping its text SHALL NOT edit.
-- The bottom bar SHALL hold icon-only buttons (each with `aria-label` and `title`, at least 44×44 px): a category icon, a small chip naming the current category or show, a quiet created／edited time, a character count above 3,500 characters, and ⋮ (author and times, 完成編輯 back to reading, archive). The category list SHALL NOT stay on screen: the category icon (or the chip) SHALL open a drawer (bottom sheet on phones, small window on desktop) with 演出筆記 (this year's shows and an other-years dialog), 看笑營運, every custom category, 未分類筆記 and 「＋ 新增分類」; a choice SHALL apply and autosave at once.
+- 「＋」 (or N) SHALL first open a category window in the centre of the screen titled 「新增筆記到哪個分類？」 with the same list as the category window below. Choosing a category (or, under 演出筆記, a show; or adding a category with 「＋ 新增分類」) SHALL close it and open a new note already editing with the title focused and that category or show applied. Closing it (×, the backdrop or Esc) SHALL create nothing. When an unsaved new-note draft can be restored, 「＋」 SHALL reopen that draft with its own category instead. An archived note SHALL open read-only; tapping its text SHALL NOT edit.
+- The bottom bar SHALL hold icon-only buttons (each with `aria-label` and `title`, at least 44×44 px): a category icon, a small chip naming the current category or show, a quiet created／edited time, a character count above 3,500 characters, and ⋮ (author and times, 完成編輯 back to reading, archive). The category list SHALL NOT stay on screen: the category icon (or the chip) SHALL open a category window centred on the screen on phones and desktop alike (never a bottom sheet; margins all round, at most min(80dvh, 560px) tall and scrolling inside, closed by ×, the backdrop or Esc; any text field is blurred first so the phone keyboard closes) with 演出筆記 (this year's shows and an other-years dialog), 看笑營運, every custom category, 未分類筆記 and 「＋ 新增分類」; a choice SHALL apply and autosave at once.
 - The screen SHALL follow `window.visualViewport` (`resize` and `scroll`), sizing itself to the visible area, so when the on-screen keyboard opens the top bar stays at the top, the note scrolls in between with the caret line kept visible, and the bottom bar sits directly above the keyboard. Without `visualViewport` the screen SHALL fall back to the full viewport height.
 - The restored-draft notice, the conflict notice with 「用這裡的內容覆蓋」, the 7-second 「已封存・復原」 bar, focus trapping with an inert background, and the shortcuts N, /, ⌘／Ctrl＋Enter (close) and Esc SHALL keep working.
 
@@ -74,7 +74,12 @@ Opening a note SHALL use one screen modelled on Google Keep, keeping the site's 
 #### Scenario: Change the category from the bottom bar
 
 - **WHEN** a member reading a note taps the category icon and chooses 看笑營運
-- **THEN** the drawer closes, the chip shows 看笑營運, and the change is saved without entering editing
+- **THEN** a window centred on the screen opens (not attached to the bottom edge), then closes, the chip shows 看笑營運, and the change is saved without entering editing
+
+#### Scenario: Choose the category before writing
+
+- **WHEN** a member on a phone taps the only 「＋」 (floating at the bottom right) and chooses 看笑營運 in the centred window
+- **THEN** a new note opens for editing with the title focused and the chip showing 看笑營運; pressing Esc in the window instead would have created nothing
 
 ---
 ### Requirement: Note autosave
@@ -122,7 +127,7 @@ Adding and editing a note SHALL save as the member types, with no save button: a
 
 ### Requirement: Idea library page
 
-The platform SHALL provide a notes page labelled 「筆記」 (notes saved from the web, by Claude, or by `/靈感`、`/筆記`、`/note` in LINE) listing every non-archived note by default as cards (or a list), with the filter list, sort, search, and a button to add a note (floating on phones). Opening a card SHALL show the note on the Keep-style note screen (read first, tap the text to edit in place, archive from the top or ⋮); archived notes SHALL be restorable from 已封存, with undo offered after archiving or restoring. Admin and members SHALL access it; `finance_partner` SHALL NOT. Explanatory copy about the LINE commands SHALL appear only in empty states.
+The platform SHALL provide a notes page labelled 「筆記」 (notes saved from the web, by Claude, or by `/靈感`、`/筆記`、`/note` in LINE) listing every non-archived note by default as cards (or a list), with the filter list, sort, search, and exactly one visible button to add a note: floating at the bottom right on phones (the toolbar button is hidden there) and in the toolbar on desktop; it is disabled or absent under 已封存. Opening a card SHALL show the note on the Keep-style note screen (read first, tap the text to edit in place, archive from the top or ⋮); archived notes SHALL be restorable from 已封存, with undo offered after archiving or restoring. Admin and members SHALL access it; `finance_partner` SHALL NOT. Explanatory copy about the LINE commands SHALL appear only in empty states.
 
 #### Scenario: View notes
 
@@ -137,7 +142,7 @@ The platform SHALL provide a notes page labelled 「筆記」 (notes saved from 
 ---
 ### Requirement: Assign idea to a show
 
-The category drawer of the note screen SHALL choose where a note belongs from one list: 演出筆記 with a show picker (ledger rows never offered), 看笑營運, each custom category, 未分類筆記, and 「＋ 新增分類」. Choosing a show SHALL clear the category and choosing a category SHALL clear the show. While 演出筆記 is chosen without a show, a new note SHALL be saved as 未分類筆記 and an edited note SHALL keep its previous category until a show is picked. A note that leaves the current filter SHALL disappear from the list immediately and a message SHALL say where it went.
+The category window of the note screen SHALL choose where a note belongs from one list: 演出筆記 with a show picker (ledger rows never offered), 看笑營運, each custom category, 未分類筆記, and 「＋ 新增分類」. Choosing a show SHALL clear the category and choosing a category SHALL clear the show. While 演出筆記 is chosen without a show, a new note SHALL be saved as 未分類筆記 and an edited note SHALL keep its previous category until a show is picked. A note that leaves the current filter SHALL disappear from the list immediately and a message SHALL say where it went.
 
 #### Scenario: Assign to November show
 

@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 15:50（台北時間）
+// 最後更新：2026-12-14 15:32（台北時間）
 // 誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
-// 修改摘要：第十輪（Google Keep 體驗）：詳情視窗與新增／編輯表單合併成一個 Keep 式畫面（NoteKeepSheet：手機全螢幕、桌機置中）：點開預設閱讀、點內文就地切成和閱讀同字級的「標題＋內文」兩欄（游標落在點到的字、閱讀位置不跳）、新增直接編輯、已封存唯讀；頂部 ← 返回＋淡色儲存狀態＋封存／還原 icon；底部純 icon 列（分類 icon＋小 chip、已編輯時間、字數、⋮ 更多），分類選單收進底部抽屜（NoteCategoryDrawer）；容器跟著 visualViewport 縮放，鍵盤彈出時底部列貼在鍵盤上方；拿掉手機選場次二級頁。第九輪：自訂分類、自動儲存帶 userId。第八輪以前：見 git 紀錄。
+// 修改摘要：第十一輪：手機只留右下角懸浮「＋」（工具列「＋」只在桌機出現），各自畫面上只有一顆新增鈕；按「＋」或 N 先在畫面中央跳出「新增筆記到哪個分類？」（NewNoteCategoryPicker，選好分類／場次或新增分類後才開筆記畫面，取消不建筆記；有沒存上去的新增草稿時照舊直接還原）；筆記畫面左下角的分類視窗（NoteCategoryDrawer）手機桌機一律置中，打開前先讓輸入框失焦收鍵盤。第十輪（Google Keep 體驗）：詳情視窗與新增／編輯表單合併成一個 Keep 式畫面（NoteKeepSheet：手機全螢幕、桌機置中）：點開預設閱讀、點內文就地切成和閱讀同字級的「標題＋內文」兩欄（游標落在點到的字、閱讀位置不跳）、新增直接編輯、已封存唯讀；頂部 ← 返回＋淡色儲存狀態＋封存／還原 icon；底部純 icon 列（分類 icon＋小 chip、已編輯時間、字數、⋮ 更多），分類選單收進底部抽屜（NoteCategoryDrawer）；容器跟著 visualViewport 縮放，鍵盤彈出時底部列貼在鍵盤上方；拿掉手機選場次二級頁。第九輪：自訂分類、自動儲存帶 userId。第八輪以前：見 git 紀錄。
 "use client";
 
 import Link from "next/link";
@@ -410,6 +410,8 @@ export default function NotesBoard(props: {
   const [sortOpen, setSortOpen] = useState(false);
   const [form, setForm] = useState<FormSession | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** 按「＋」或 N 之後、還沒選分類前：畫面中央的分類選擇視窗開著。 */
+  const [picking, setPicking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
@@ -536,6 +538,14 @@ export default function NotesBoard(props: {
     return out;
   }, [props.picker, props.showMetaById]);
 
+  // 新增先選分類：正在看某一場的筆記時，那場若不在可選清單也補進來（預設勾著它）
+  const pickerShows = useMemo<ShowOption[]>(() => {
+    const sid = props.composerShowId;
+    if (!sid || formShows.some((s) => s.id === sid)) return formShows;
+    const meta = props.showMetaById[sid];
+    return meta ? [...formShows, { id: sid, name: meta.name, performanceDate: meta.performanceDate, series: meta.series, count: 0 }] : formShows;
+  }, [formShows, props.composerShowId, props.showMetaById]);
+
   const sortLabel = NOTE_SORT_OPTIONS.find((o) => o.value === sort)?.label ?? "最近演出";
   const hasNonDefaultFilter = !!props.filter || props.archived;
   const hasNonDefaultSort = sort !== DEFAULT_NOTE_SORT;
@@ -632,8 +642,15 @@ export default function NotesBoard(props: {
       });
       return;
     }
-    const scope: NoteScope = props.composerShowId ? "show" : props.composerCategory ? "category" : "other";
-    const value: NoteDraftValue = { text: "", scope, showId: props.composerShowId, category: props.composerShowId ? null : props.composerCategory };
+    // 沒有要還原的草稿：先在畫面中央跳出「新增到哪個分類？」，選好才開筆記畫面（取消就什麼都不建）
+    setPicking(true);
+  };
+
+  /** 新增先選分類：選好分類（或場次）後直接開 Keep 式筆記畫面（編輯中、標題自動 focus），分類預帶上去。 */
+  const startNewWith = (pick: { scope: NoteScope; showId: string | null; category: string | null }) => {
+    setPicking(false);
+    const prefix = `${draftPrefix(props.meId)}new:`;
+    const value: NoteDraftValue = { text: "", scope: pick.scope, showId: pick.scope === "show" ? pick.showId : null, category: pick.scope === "category" ? pick.category : null };
     const key = `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     setForm({ mode: "new", restored: false, note: null, startEditing: true, saver: makeSaver({ isNew: true, draftKey: key, id: null, base: null, server: null, value }) });
   };
@@ -1041,10 +1058,10 @@ export default function NotesBoard(props: {
             </button>
           </div>
 
-          <span className="notes-toolbar-sep" aria-hidden="true" />
+          <span className="notes-toolbar-sep desk-only" aria-hidden="true" />
           <button
             type="button"
-            className="notes-add-btn"
+            className="notes-add-btn desk-only"
             onClick={openNew}
             disabled={props.archived}
             aria-label={props.archived ? "新增筆記（已封存的筆記裡不能新增）" : "新增筆記（快捷鍵 N）"}
@@ -1126,11 +1143,28 @@ export default function NotesBoard(props: {
         renderCollection(visibleNotes)
       )}
 
-      {/* 手機右下懸浮「＋」（在底部導覽列上方，拇指搆得到）；已封存時不顯示 */}
+      {/* 手機右下懸浮「＋」（在底部導覽列上方，拇指搆得到）＝手機唯一的新增鈕（工具列那顆只在桌機出現）；已封存時不顯示 */}
       {!props.archived ? (
         <button type="button" className="fab notes-fab mobile-only" onClick={openNew} aria-label="新增筆記">
           <IconPlus />
         </button>
+      ) : null}
+
+      {/* 新增筆記先選分類（畫面置中）：選好才開筆記畫面；Esc／點遮罩／× 取消，不建任何筆記 */}
+      {picking ? (
+        <NewNoteCategoryPicker
+          initial={{
+            scope: props.composerShowId ? "show" : props.composerCategory ? "category" : "other",
+            showId: props.composerShowId,
+            category: props.composerShowId ? null : props.composerCategory,
+          }}
+          categories={categories}
+          shows={pickerShows}
+          today={props.today}
+          onAddCategory={addCategory}
+          onPick={startNewWith}
+          onCancel={() => setPicking(false)}
+        />
       ) : null}
 
       {/* 排序彈窗 */}
@@ -1877,6 +1911,13 @@ function NoteKeepSheet(props: {
   const selectedLabel = selected ? showTagLabel(selected.name, selected.performanceDate) : null;
   const chipLabel = scope === "show" ? (selectedLabel ?? `${SHOW_NOTES}・未選場次`) : scope === "category" && category ? category : OTHER_NOTES;
 
+  /** 點左下角分類 icon／chip：先讓輸入框失焦（手機鍵盤收起），置中的分類視窗才不會被鍵盤擠偏或蓋住。 */
+  const openCategory = () => {
+    const a = document.activeElement;
+    if (a instanceof HTMLElement && (a === titleRef.current || a === taRef.current)) a.blur();
+    setCatOpen(true);
+  };
+
   const chooseScope = (next: Exclude<NoteScope, "category">) => {
     const nextShow = next === "show" ? showId : null;
     setScope(next);
@@ -2041,7 +2082,7 @@ function NoteKeepSheet(props: {
           <button
             type="button"
             className="keep-icon"
-            onClick={() => setCatOpen(true)}
+            onClick={openCategory}
             disabled={readOnly}
             aria-label={readOnly ? `分類：${chipLabel}（已封存，不能改）` : `分類：${chipLabel}（點了選分類或場次）`}
             aria-haspopup="dialog"
@@ -2053,7 +2094,7 @@ function NoteKeepSheet(props: {
           <button
             type="button"
             className={`keep-chip${scope === "show" && !showId ? " missing" : ""}`}
-            onClick={() => setCatOpen(true)}
+            onClick={openCategory}
             disabled={readOnly}
             tabIndex={-1}
             aria-hidden="true"
@@ -2180,12 +2221,74 @@ function ShowRadioRow(props: { show: ShowOption; on: boolean; fullDate?: boolean
 }
 
 /**
- * 分類抽屜（底部分類 icon 點開；手機底部抽屜、桌機小視窗）：
+ * 按「＋」新增筆記時先選分類（畫面置中）：選分類就直接開筆記畫面；選「演出筆記」先展開場次，選好一場才開；
+ * 「＋ 新增分類」建好就用新分類開；Esc／點遮罩／× 取消，不建任何筆記。
+ */
+function NewNoteCategoryPicker(props: {
+  initial: { scope: NoteScope; showId: string | null; category: string | null };
+  categories: string[];
+  shows: ShowOption[];
+  today: string;
+  onAddCategory: (name: string) => Promise<AddCategoryResult>;
+  onPick: (pick: { scope: NoteScope; showId: string | null; category: string | null }) => void;
+  onCancel: () => void;
+}) {
+  const [scope, setScope] = useState<NoteScope>(props.initial.scope);
+  const [yearsOpen, setYearsOpen] = useState(false);
+  const showId = scope === "show" ? props.initial.showId : null;
+  const category = scope === "category" ? props.initial.category : null;
+  const pickShow = (id: string) => props.onPick({ scope: "show", showId: id, category: null });
+  return (
+    <>
+      {createPortal(
+        <div>
+          <NoteCategoryDrawer
+            mode="pick"
+            scope={scope}
+            showId={showId}
+            category={category}
+            categories={props.categories}
+            shows={props.shows}
+            today={props.today}
+            yearsOpen={yearsOpen}
+            onChooseScope={(next) => {
+              if (next === "show") setScope("show");
+              else props.onPick({ scope: next, showId: null, category: null });
+            }}
+            onChooseCategory={(name) => props.onPick({ scope: "category", showId: null, category: name })}
+            onChooseShow={pickShow}
+            onAddCategory={props.onAddCategory}
+            onOpenOtherYears={() => setYearsOpen(true)}
+            onClose={props.onCancel}
+          />
+        </div>,
+        document.body,
+      )}
+      {yearsOpen
+        ? createPortal(
+            <div>
+              <OtherYearsModal
+                shows={props.shows}
+                today={props.today}
+                selectedShow={showId}
+                onBack={() => setYearsOpen(false)}
+                renderRow={(s) => <ShowRadioRow key={s.id} show={s} on={showId === s.id} onPick={() => pickShow(s.id)} />}
+              />
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
+  );
+}
+
+/**
+ * 分類視窗（手機、桌機一律畫面置中）：筆記畫面左下角分類 icon 點開（mode new／edit），或按「＋」新增時先選分類（mode pick）。
  * 演出筆記（展開今年場次＋「其他年份…」彈窗）、看笑營運、所有自訂分類、未分類筆記、「＋ 新增分類」。
  * 選了立刻套用並自動儲存：選分類就關閉；選演出筆記先展開場次，選好一場才關閉。
  */
 function NoteCategoryDrawer(props: {
-  mode: "new" | "edit";
+  mode: "new" | "edit" | "pick";
   scope: NoteScope;
   showId: string | null;
   category: string | null;
@@ -2266,10 +2369,10 @@ function NoteCategoryDrawer(props: {
   return (
     <>
       <div className="keep-cat-backdrop" data-backdrop onClick={props.onClose} aria-hidden="true" />
-      <div className="keep-cat" role="dialog" aria-modal="true" aria-labelledby="keep-cat-title" ref={ref}>
+      <div className="keep-cat" data-mode={props.mode} role="dialog" aria-modal="true" aria-labelledby="keep-cat-title" ref={ref}>
         <div className="nf-head">
-          <h2 id="keep-cat-title">分類</h2>
-          <button type="button" className="icon-btn nf-close" onClick={props.onClose} aria-label="關閉分類"><IconClose /></button>
+          <h2 id="keep-cat-title">{props.mode === "pick" ? "新增筆記到哪個分類？" : "分類"}</h2>
+          <button type="button" className="icon-btn nf-close" onClick={props.onClose} aria-label={props.mode === "pick" ? "取消新增" : "關閉分類"}><IconClose /></button>
         </div>
         <div className="nf-list nform-list" role="radiogroup" aria-labelledby="keep-cat-title">
           {scopeRow("show", SHOW_NOTES, scope === "show" ? <em className={`nform-picked${selectedLabel ? "" : " missing"}`}>{selectedLabel ?? "請選一場"}</em> : null)}
@@ -2300,7 +2403,11 @@ function NoteCategoryDrawer(props: {
           ) : null}
           {noShow ? (
             <p className="nform-hint" role="status">
-              {props.mode === "new" ? `還沒選場次：先存成「${OTHER_NOTES}」，選了場次會自動改過去` : "還沒選場次：分類先維持原本的，選了場次才會改"}
+              {props.mode === "pick"
+                ? "選一場演出，就用這場開新筆記"
+                : props.mode === "new"
+                  ? `還沒選場次：先存成「${OTHER_NOTES}」，選了場次會自動改過去`
+                  : "還沒選場次：分類先維持原本的，選了場次才會改"}
             </p>
           ) : null}
           {categoryList.map((c) => {
