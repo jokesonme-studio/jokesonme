@@ -1,20 +1,20 @@
-// 最後更新：2026-12-14 09:20（台北時間）
+// 最後更新：2026-12-14 09:30（台北時間）
 // 誰幫忙的：OpenBot／Claude Opus 5.5
-// 修改摘要：第六輪：區塊標題定案風格 B（拿掉 A／C 與 hs 預覽參數）；卡片只留標題、摘要與分類 tag（tag 統一低調樣式）；詳情視窗以筆記標題當標題，分類／作者／建立時間移到內容下方小區塊。第五輪：三大區標題改成三種克制風格（預覽參數 hs=a|b|c 切換，預設 A）；最近演出第一次進來只展開尚未演出；演出清單只列即將演出＋今年，其他年份改用「其他年份…」彈窗（年份切換＋搜尋）。第四輪：預設最近更新；工具列三場快捷演出 chip；最近演出三大區可收合（記在 localStorage）並加橘色區隔；演出清單改成搜尋＋即將演出＋依年份收合、在固定高度內捲動。第三輪：分類清單式篩選（手機底部抽屜／桌機漏斗 popover，演出筆記可展開各場）、預設全部＋最近演出三區且每場一組加場次小標題、工具列顯示目前分類並可一鍵回全部筆記。
+// 修改摘要：第七輪：詳情視窗改成 Keep 式版面（大標題、內文直接放底色、分類 tag 左下、作者時間右下、底部精簡 icon 操作列）；新增／編輯表單的分類改成跟篩選面板同一套清單（演出筆記／看笑營運／未分類筆記單選，演出筆記展開今年＋即將演出、其他年份彈窗），未選場次不能存。第六輪：區塊標題定案風格 B（拿掉 A／C 與 hs 預覽參數）；卡片只留標題、摘要與分類 tag（tag 統一低調樣式）；詳情視窗以筆記標題當標題，分類／作者／建立時間移到內容下方小區塊。第五輪：三大區標題改成三種克制風格（預覽參數 hs=a|b|c 切換，預設 A）；最近演出第一次進來只展開尚未演出；演出清單只列即將演出＋今年，其他年份改用「其他年份…」彈窗（年份切換＋搜尋）。第四輪：預設最近更新；工具列三場快捷演出 chip；最近演出三大區可收合（記在 localStorage）並加橘色區隔；演出清單改成搜尋＋即將演出＋依年份收合、在固定高度內捲動。第三輪：分類清單式篩選（手機底部抽屜／桌機漏斗 popover，演出筆記可展開各場）、預設全部＋最近演出三區且每場一組加場次小標題、工具列顯示目前分類並可一鍵回全部筆記。
 "use client";
 
 import Link from "next/link";
 import { useEffect, useMemo, useOptimistic, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { createIdea, setIdeaArchived, updateIdea } from "@/app/(app)/ideas/actions";
 import {
-  IconCheck, IconChevron, IconChevronLeft, IconClose, IconEdit, IconFilter, IconGrid, IconList, IconPlus, IconSearch, IconSort,
+  IconArchive, IconCheck, IconChevron, IconChevronLeft, IconClose, IconEdit, IconFilter, IconGrid, IconList, IconPlus, IconRestore, IconSearch, IconSort,
 } from "@/components/icons";
 import RichText from "@/components/rich-text";
-import ShowPicker, { type PickerData } from "@/components/show-picker";
+import type { PickerData } from "@/components/show-picker";
 import { formatMonthDay, formatTaipeiDateTime } from "@/lib/dates";
 import {
   DEFAULT_NOTE_SORT,
-  EXTRA_NOTE_CATEGORIES,
   groupNotesByNearestShow,
   matchesShowQuery,
   ideasHref,
@@ -26,6 +26,7 @@ import {
   OTHER_NOTES,
   parseNoteCard,
   SHOW_NOTES,
+  shortShowName,
   sortNotes,
   splitShowPicker,
   type CategoryOption,
@@ -265,6 +266,18 @@ export default function NotesBoard(props: {
   );
 
   const selectedNote = useMemo(() => notes.find((n) => n.id === selectedId) ?? null, [notes, selectedId]);
+
+  // 筆記表單可掛的演出（伺服器算好的 pickableShows：演出類、含已演完），轉成篩選清單同一種格式
+  const formShows = useMemo<ShowOption[]>(() => {
+    const seen = new Set<string>();
+    const out: ShowOption[] = [];
+    for (const s of [...props.picker.upcoming, ...props.picker.more]) {
+      if (seen.has(s.id)) continue;
+      seen.add(s.id);
+      out.push({ id: s.id, name: s.name, performanceDate: s.performanceDate, series: props.showMetaById[s.id]?.series ?? "看我笑話", count: 0 });
+    }
+    return out;
+  }, [props.picker, props.showMetaById]);
 
   const sortLabel = NOTE_SORT_OPTIONS.find((o) => o.value === sort)?.label ?? "最近演出";
   const hasNonDefaultFilter = !!props.filter || props.archived;
@@ -598,7 +611,9 @@ export default function NotesBoard(props: {
           initialText=""
           initialShowId={props.composerShowId}
           initialCategory={props.composerCategory}
-          picker={props.picker}
+          shows={formShows}
+          showMetaById={props.showMetaById}
+          today={props.today}
           onClose={() => setCreating(false)}
           onSubmit={({ text, showId, category }) => {
             setCreating(false);
@@ -636,7 +651,9 @@ export default function NotesBoard(props: {
             initialText={selectedNote.text}
             initialShowId={selectedNote.showId}
             initialCategory={selectedNote.category}
-            picker={props.picker}
+            shows={formShows}
+            showMetaById={props.showMetaById}
+            today={props.today}
             onClose={() => setEditingDetail(false)}
             onArchive={() => {
               const target = selectedNote;
@@ -726,6 +743,27 @@ function ShowGroupHead({ group }: { group: NearestShowGroup<NoteCardItem> }) {
  * 未分類筆記，最下面一個不起眼的「已封存」。每列右側筆數、選中的高亮＋勾選；點一下就套用並關閉。
  * 手機是底部抽屜，桌機（≥900px）是從漏斗往下展開的 popover（同一份 DOM，靠 CSS 切換）。
  */
+/** 篩選面板與筆記表單共用的清單列內容：左邊（小字日期＋）名稱，右邊筆數（可省略）與勾選。外層由呼叫端包成連結或按鈕，class 都是 .nf-row。 */
+function NfRowBody(props: { on: boolean; label: string; sub?: string; count?: number | null; extra?: ReactNode }) {
+  return (
+    <>
+      <span className="nf-label">
+        {props.sub ? <small className="nf-sub">{props.sub}</small> : null}
+        <span className="nf-name">{props.label}</span>
+        {props.extra}
+      </span>
+      <span className="nf-count">{props.count ?? ""}</span>
+      <span className="nf-check" aria-hidden="true">{props.on ? <IconCheck /> : null}</span>
+    </>
+  );
+}
+
+/** 場次列的日期小字：今年用 M/D（週），跨年度用 YYYY/MM/DD，沒日期寫「未定日期」。 */
+function showRowSub(s: Pick<ShowOption, "performanceDate">, fullDate?: boolean): string {
+  if (!s.performanceDate) return "未定日期";
+  return fullDate ? s.performanceDate.replaceAll("-", "/") : formatMonthDay(s.performanceDate);
+}
+
 function NoteFilterMenu(props: {
   archived: boolean;
   filter: NoteFilter | null;
@@ -755,12 +793,7 @@ function NoteFilterMenu(props: {
       aria-current={o.on ? "true" : undefined}
       onClick={props.onClose}
     >
-      <span className="nf-label">
-        {o.sub ? <small className="nf-sub">{o.sub}</small> : null}
-        <span className="nf-name">{o.label}</span>
-      </span>
-      <span className="nf-count">{o.count}</span>
-      <span className="nf-check" aria-hidden="true">{o.on ? <IconCheck /> : null}</span>
+      <NfRowBody on={o.on} label={o.label} sub={o.sub} count={o.count} />
     </Link>
   );
 
@@ -798,7 +831,7 @@ function NoteFilterMenu(props: {
                   href: href({ kind: "show", showId: s.id }),
                   on: selectedShow === s.id,
                   label: s.name,
-                  sub: s.performanceDate ? (fullDate ? s.performanceDate.replaceAll("-", "/") : formatMonthDay(s.performanceDate)) : "未定日期",
+                  sub: showRowSub(s, fullDate),
                   count: s.count,
                   className: "nf-row-show",
                 })
@@ -815,9 +848,23 @@ function NoteFilterMenu(props: {
           shows={props.options.shows}
           today={props.today}
           selectedShow={selectedShow}
-          hrefFor={(id) => href({ kind: "show", showId: id })}
           onBack={() => setYearsOpen(false)}
-          onPicked={props.onClose}
+          renderRow={(s) => {
+            const on = selectedShow === s.id;
+            return (
+              <Link
+                key={s.id}
+                href={href({ kind: "show", showId: s.id })}
+                replace
+                scroll={false}
+                className={`nf-row nf-row-show${on ? " on" : ""}`}
+                aria-current={on ? "true" : undefined}
+                onClick={props.onClose}
+              >
+                <NfRowBody on={on} label={s.name} sub={showRowSub(s)} count={s.count} />
+              </Link>
+            );
+          }}
         />
       ) : null}
     </>
@@ -835,6 +882,9 @@ function ShowPickerList(props: {
   selectedShow: string | null;
   onOpenOtherYears: () => void;
   renderRow: (s: ShowOption, fullDate?: boolean) => ReactNode;
+  id?: string;
+  className?: string;
+  emptyText?: string;
 }) {
   const split = useMemo(() => splitShowPicker(props.shows, props.today), [props.shows, props.today]);
   const year = props.today.slice(0, 4);
@@ -844,9 +894,9 @@ function ShowPickerList(props: {
   );
 
   return (
-    <div className="nf-shows" id="nf-shows" role="group" aria-label="各場演出">
+    <div className={`nf-shows${props.className ? ` ${props.className}` : ""}`} id={props.id ?? "nf-shows"} role="group" aria-label="各場演出">
       {props.shows.length === 0 ? (
-        <p className="nf-empty">還沒有掛到演出的筆記</p>
+        <p className="nf-empty">{props.emptyText ?? "還沒有掛到演出的筆記"}</p>
       ) : (
         <>
           {split.upcoming.length > 0 ? (
@@ -882,15 +932,15 @@ function ShowPickerList(props: {
 
 /**
  * 「其他年份…」彈窗：上方年份 chip（全部＋各年份，預設最近的一年）＋搜尋框（名稱或日期），下方場次清單。
- * 選某一場＝套用 ?show= 並關閉彈窗與篩選清單。手機是全螢幕，桌機是置中 modal。Esc／返回只關這個彈窗。
+ * 選某一場由 renderRow 決定（篩選面板＝套用 ?show= 並關閉兩個視窗；筆記表單＝選取該場並回到表單）。手機是全螢幕，桌機是置中 modal。Esc／返回只關這個彈窗。
  */
 function OtherYearsModal(props: {
   shows: ShowOption[];
   today: string;
   selectedShow: string | null;
-  hrefFor: (showId: string) => string;
   onBack: () => void;
-  onPicked: () => void;
+  /** 每一場的列（篩選面板是套用 ?show= 的連結，筆記表單是選取按鈕）；選了之後由呼叫端負責關閉彈窗。 */
+  renderRow: (s: ShowOption) => ReactNode;
 }) {
   useEscapeClose(true, props.onBack);
   const { otherYears } = useMemo(() => splitShowPicker(props.shows, props.today), [props.shows, props.today]);
@@ -957,27 +1007,7 @@ function OtherYearsModal(props: {
             groups.map((y) => (
               <div key={y.year} className="oy-group" data-year={y.year}>
                 <p className="nf-year-label">{y.year === "未定日期" ? y.year : `${y.year} 年`}<em>{y.shows.length} 場</em></p>
-                {y.shows.map((s) => {
-                  const on = props.selectedShow === s.id;
-                  return (
-                    <Link
-                      key={s.id}
-                      href={props.hrefFor(s.id)}
-                      replace
-                      scroll={false}
-                      className={`nf-row nf-row-show${on ? " on" : ""}`}
-                      aria-current={on ? "true" : undefined}
-                      onClick={props.onPicked}
-                    >
-                      <span className="nf-label">
-                        <small className="nf-sub">{s.performanceDate ? formatMonthDay(s.performanceDate) : "未定日期"}</small>
-                        <span className="nf-name">{s.name}</span>
-                      </span>
-                      <span className="nf-count">{s.count}</span>
-                      <span className="nf-check" aria-hidden="true">{on ? <IconCheck /> : null}</span>
-                    </Link>
-                  );
-                })}
+                {y.shows.map(props.renderRow)}
               </div>
             ))
           )}
@@ -1013,8 +1043,9 @@ function NoteSortSheet(props: { sort: NoteSort; onSelect: (sort: NoteSort) => vo
 }
 
 /**
- * 筆記詳情：視窗標題＝筆記標題（沒有明顯標題時取第一行開頭），下面是內容；
- * 分類、作者、建立時間（台北）放在內容最下方的小區塊，分類用統一的 tag，作者與時間最淡。
+ * 筆記詳情（參考 Google Keep 的筆記檢視，視覺用站內 Soft UI token）：
+ * 大字標題置頂 → 內文直接放在視窗底色上（保留換行、網址自動成連結）→ 左下分類 tag、右下灰色小字作者與時間 →
+ * 底部一排精簡操作：編輯、封存（或還原）是 icon 按鈕，右側「關閉」文字按鈕。手機接近全螢幕，操作列固定在底部。
  */
 function NoteDetailSheet(props: {
   note: NoteCardItem;
@@ -1027,97 +1058,141 @@ function NoteDetailSheet(props: {
   useEscapeClose(true, props.onClose);
   const { note } = props;
   const editable = !props.archived && !note.id.startsWith("tmp-");
-  const updatedDiffers = note.updatedAt !== note.createdAt;
+  const edited = note.updatedAt !== note.createdAt;
   const parts = useMemo(() => noteDetailParts(note.text), [note.text]);
+  const timeText = edited ? `上次編輯 ${formatTaipeiDateTime(note.updatedAt)}` : `建立 ${formatTaipeiDateTime(note.createdAt)}`;
 
   return (
     <div className="sheet-backdrop" onClick={props.onClose}>
       <div className="sheet note-detail-sheet" role="dialog" aria-modal="true" aria-labelledby="note-detail-title" onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-head">
+        <div className="note-detail-scroll">
           <h2 id="note-detail-title" className="note-detail-title">{parts.title}</h2>
-          <button type="button" className="icon-btn" onClick={props.onClose} aria-label="關閉"><IconClose /></button>
+          {parts.body ? (
+            <div className="note-detail-body">
+              <RichText text={parts.body} />
+            </div>
+          ) : null}
+          <footer className="note-detail-foot">
+            <div className="note-detail-tags">
+              {note.showId ? (
+                <span className="note-tag">
+                  {note.showDate ? `${formatMonthDay(note.showDate)}・` : ""}
+                  {note.showName ?? SHOW_NOTES}
+                </span>
+              ) : (
+                <span className="note-tag">{noteCategory(null, note.category)}</span>
+              )}
+            </div>
+            <p className="note-detail-meta" title={edited ? `建立 ${formatTaipeiDateTime(note.createdAt)}` : undefined}>
+              {note.author}・{timeText}
+              {note.viaLine ? "・來自 LINE" : ""}
+            </p>
+          </footer>
         </div>
 
-        {parts.body ? (
-          <div className="note-detail-body">
-            <RichText text={parts.body} />
-          </div>
-        ) : null}
-
-        <footer className="note-detail-foot">
-          <div className="note-detail-tags">
-            {note.showId ? (
-              <span className="note-tag">
-                {note.showDate ? `${formatMonthDay(note.showDate)}・` : ""}
-                {note.showName ?? SHOW_NOTES}
-              </span>
-            ) : (
-              <span className="note-tag">{noteCategory(null, note.category)}</span>
-            )}
-          </div>
-          <p className="note-detail-meta">
-            <span>{note.author}</span>
-            <span>建立 {formatTaipeiDateTime(note.createdAt)}</span>
-            {updatedDiffers ? <span>更新 {formatTaipeiDateTime(note.updatedAt)}</span> : null}
-            {note.viaLine ? <span>來自 LINE</span> : null}
-          </p>
-        </footer>
-
-        <div className="actions note-detail-actions">
+        <div className="note-detail-bar" role="toolbar" aria-label="筆記操作">
           {editable ? (
             <>
-              <button type="button" className="btn btn-primary" onClick={props.onEdit}>
-                <IconEdit />
-                編輯
-              </button>
-              <button type="button" className="btn btn-ghost" onClick={props.onClose}>關閉</button>
-              <span className="spacer" />
-              <button type="button" className="btn btn-danger" onClick={props.onArchive}>封存</button>
+              <button type="button" className="note-detail-icon" onClick={props.onEdit} aria-label="編輯" title="編輯"><IconEdit /></button>
+              <button type="button" className="note-detail-icon danger" onClick={props.onArchive} aria-label="封存" title="封存"><IconArchive /></button>
             </>
           ) : props.archived ? (
-            <>
-              <button type="button" className="btn btn-primary" onClick={props.onRestore}>還原筆記</button>
-              <button type="button" className="btn btn-ghost" onClick={props.onClose}>關閉</button>
-            </>
-          ) : (
-            <button type="button" className="btn btn-ghost" onClick={props.onClose}>關閉</button>
-          )}
+            <button type="button" className="note-detail-icon" onClick={props.onRestore} aria-label="還原筆記" title="還原筆記"><IconRestore /></button>
+          ) : null}
+          <span className="spacer" />
+          <button type="button" className="note-detail-close" onClick={props.onClose}>關閉</button>
         </div>
       </div>
     </div>
   );
 }
 
+type FormScope = "show" | "ops" | "other";
+
+/**
+ * 新增／編輯筆記表單。分類用跟篩選面板同一套清單（.nf-row）：演出筆記／看笑營運／未分類筆記單選；
+ * 選演出筆記時展開演出清單（今年＋即將演出，其他年份走同款彈窗），一定要選一場才能儲存。
+ * 資料規則不變：掛演出＝演出筆記（category 清空）；看笑營運存 category；未分類筆記兩者皆空。
+ */
 function NoteFormSheet(props: {
   title: string;
   submitLabel: string;
   initialText: string;
   initialShowId: string | null;
   initialCategory: ExtraNoteCategory | null;
-  picker: PickerData;
+  shows: ShowOption[];
+  showMetaById: Record<string, { name: string; performanceDate: string | null; series: ShowSeries }>;
+  today: string;
   onClose: () => void;
   onArchive?: () => void;
   onSubmit: (v: { text: string; showId: string | null; category: ExtraNoteCategory | null }) => void;
 }) {
-  useEscapeClose(true, props.onClose);
+  const [yearsOpen, setYearsOpen] = useState(false);
+  useEscapeClose(!yearsOpen, props.onClose);
   const [text, setText] = useState(props.initialText);
+  const [scope, setScope] = useState<FormScope>(props.initialShowId ? "show" : props.initialCategory === OPS_NOTES ? "ops" : "other");
   const [showId, setShowId] = useState<string | null>(props.initialShowId);
-  const [category, setCategory] = useState<ExtraNoteCategory | null>(props.initialShowId ? null : props.initialCategory);
   const [formError, setFormError] = useState<string | null>(null);
+  const [showMissing, setShowMissing] = useState(false);
 
-  const selectCategory = (cat: ExtraNoteCategory | null) => {
-    setShowId(null);
-    setCategory(cat);
+  // 目前掛的那場若不在可選清單（例如非演出類），也補進來，才看得到勾選
+  const shows = useMemo(() => {
+    if (!showId || props.shows.some((s) => s.id === showId)) return props.shows;
+    const meta = props.showMetaById[showId];
+    return meta ? [...props.shows, { id: showId, name: meta.name, performanceDate: meta.performanceDate, series: meta.series, count: 0 }] : props.shows;
+  }, [props.shows, props.showMetaById, showId]);
+  const selected = shows.find((s) => s.id === showId) ?? null;
+  const selectedLabel = selected ? `${selected.performanceDate ? `${formatMonthDay(selected.performanceDate)} ` : ""}${shortShowName(selected.name)}` : null;
+
+  const chooseScope = (next: FormScope) => {
+    setScope(next);
+    if (next !== "show") setShowId(null);
+    setShowMissing(false);
+  };
+  const chooseShow = (id: string) => {
+    setScope("show");
+    setShowId(id);
+    setShowMissing(false);
+    setFormError(null);
   };
 
-  const selectShow = (nextShowId: string | null) => {
-    setShowId(nextShowId);
-    if (nextShowId) setCategory(null);
+  const scopeRow = (value: FormScope, label: string, extra?: ReactNode) => {
+    const on = scope === value;
+    return (
+      <button
+        type="button"
+        role="radio"
+        aria-checked={on}
+        className={`nf-row${on ? " on" : ""}${value === "show" ? " nf-row-folder" : ""}`}
+        onClick={() => chooseScope(value)}
+        data-scope={value}
+      >
+        <NfRowBody on={on} label={label} extra={extra} />
+      </button>
+    );
+  };
+  const showRow = (s: ShowOption, fullDate?: boolean, afterPick?: () => void) => {
+    const on = showId === s.id;
+    return (
+      <button
+        key={s.id}
+        type="button"
+        role="radio"
+        aria-checked={on}
+        className={`nf-row nf-row-show${on ? " on" : ""}`}
+        onClick={() => {
+          chooseShow(s.id);
+          afterPick?.();
+        }}
+      >
+        <NfRowBody on={on} label={s.name} sub={showRowSub(s, fullDate)} />
+      </button>
+    );
   };
 
   return (
     <div className="sheet-backdrop" onClick={props.onClose}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="note-form-title" onClick={(e) => e.stopPropagation()}>
+      <div className="sheet note-form-sheet" role="dialog" aria-modal="true" aria-labelledby="note-form-title" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h2 id="note-form-title">{props.title}</h2>
           <button type="button" className="icon-btn" onClick={props.onClose} aria-label="關閉"><IconClose /></button>
@@ -1131,8 +1206,17 @@ function NoteFormSheet(props: {
               setFormError("請填寫筆記內容");
               return;
             }
+            if (scope === "show" && !showId) {
+              setShowMissing(true);
+              setFormError("選了「演出筆記」，請在下方選要掛哪一場演出");
+              return;
+            }
             setFormError(null);
-            props.onSubmit({ text: trimmed, showId, category: showId ? null : category });
+            props.onSubmit({
+              text: trimmed,
+              showId: scope === "show" ? showId : null,
+              category: scope === "ops" ? OPS_NOTES : null,
+            });
           }}
         >
           {formError ? <div className="notice" role="alert">{formError}</div> : null}
@@ -1152,23 +1236,34 @@ function NoteFormSheet(props: {
             />
           </label>
 
-          <div className="field">
-            <span>分類（不掛演出時選用；掛了演出就是演出筆記）</span>
-            <div className="filter-chips" style={{ marginBottom: 0 }}>
-              <button type="button" className={!showId && category === null ? "on" : ""} onClick={() => selectCategory(null)}>
-                {OTHER_NOTES}
-              </button>
-              {EXTRA_NOTE_CATEGORIES.map((cat) => (
-                <button key={cat} type="button" className={!showId && category === cat ? "on" : ""} onClick={() => selectCategory(cat)}>
-                  {cat}
-                </button>
-              ))}
+          <div className="field nform-scope">
+            <span id="nform-scope-label">分類</span>
+            <div className="nf-list nform-list" role="radiogroup" aria-labelledby="nform-scope-label">
+              {scopeRow(
+                "show",
+                SHOW_NOTES,
+                scope === "show" ? (
+                  <em className={`nform-picked${selectedLabel ? "" : " missing"}`}>{selectedLabel ?? "請選一場"}</em>
+                ) : null,
+              )}
+              {scope === "show" ? (
+                <div className={`nform-shows-wrap${showMissing ? " missing" : ""}`}>
+                  <ShowPickerList
+                    id="nform-shows"
+                    className="nform-shows"
+                    shows={shows}
+                    today={props.today}
+                    selectedShow={showId}
+                    onOpenOtherYears={() => setYearsOpen(true)}
+                    emptyText="目前沒有可以掛的演出"
+                    renderRow={(s, fullDate) => showRow(s, fullDate)}
+                  />
+                  {showMissing ? <p className="nform-hint" role="alert">選一場演出後才能儲存</p> : null}
+                </div>
+              ) : null}
+              {scopeRow("ops", OPS_NOTES)}
+              {scopeRow("other", OTHER_NOTES)}
             </div>
-          </div>
-
-          <div className="field">
-            <span>或掛到某場演出（{SHOW_NOTES}）</span>
-            <ShowPicker data={props.picker} value={showId} onChange={selectShow} />
           </div>
 
           <div className="actions">
@@ -1183,6 +1278,20 @@ function NoteFormSheet(props: {
           </div>
         ) : null}
       </div>
+      {yearsOpen
+        ? createPortal(
+            <div onClick={(e) => e.stopPropagation()}>
+              <OtherYearsModal
+                shows={shows}
+                today={props.today}
+                selectedShow={showId}
+                onBack={() => setYearsOpen(false)}
+                renderRow={(s) => showRow(s, false, () => setYearsOpen(false))}
+              />
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

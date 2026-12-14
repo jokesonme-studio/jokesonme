@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 07:56（台北時間）
-// 誰幫忙的：看笑小柏 worker（Antigravity）
-// 修改摘要：新增筆記頁搜尋、篩選漏斗、排序、卡片／列表檢視與勾選圖示。
+// 最後更新：2026-12-14 09:40（台北時間）
+// 誰幫忙的：OpenBot／Claude Opus 5.5
+// 修改摘要：新增封存（IconArchive）與還原（IconRestore）圖示，給筆記詳情視窗的操作列用。
 // 線條圖示（導覽、按鈕用）。stroke 跟著文字顏色走，大小由 CSS 決定。
 type P = { className?: string };
 const svg = (path: React.ReactNode) =>
@@ -28,6 +28,8 @@ export const IconDeal = svg(<><path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1
 export const IconGrip = svg(<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" strokeWidth="2.8" />);
 export const IconTrash = svg(<><path d="M4.5 7h15M10 4h4M6.5 7l1 13h9l1-13" /><path d="M10 11v5.5M14 11v5.5" /></>);
 export const IconClose = svg(<path d="M7 7l10 10M17 7L7 17" />);
+export const IconArchive = svg(<><rect x="3.5" y="4.5" width="17" height="4" rx="1" /><path d="M5 8.5v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-10" /><path d="M10 12.5h4" /></>);
+export const IconRestore = svg(<><path d="M4.5 9.5h10a5 5 0 0 1 0 10H9" /><path d="M8 6l-3.5 3.5L8 13" /></>);
 export const IconInbox = svg(<><path d="M4 13l2.5-8h11L20 13v6H4z" /><path d="M4 13h5l1.5 2.5h3L15 13h5" /></>);
 export const IconSearch = svg(<><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></>);
 export const IconFilter = svg(<path d="M4 5.5h16l-6.2 7.2v5.3l-3.6 1.5v-6.8z" />);
