@@ -340,3 +340,20 @@ test("衝突時伺服器內容一樣、但 updated_at 也沒變：不無限重�
   assert.equal(s.status, "conflict");
   assert.equal(h.sent.length, 1);
 });
+
+test("新增：建立的回應沒收到、之後回衝突 → 改用 newId 當 id 更新，不會一直卡在衝突", async () => {
+  const h = harness();
+  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", userId: "U_me", isNew: true, id: null, newId: "nid-1", baseUpdatedAt: null, serverValue: null, value: v("") });
+  s.update(v("第一版"));
+  await h.advance(900);
+  await h.respond({ ok: false, kind: "conflict", current: { text: "更早的一版", updatedAt: "t3" } });
+  assert.equal(s.status, "conflict");
+  assert.equal(s.id, "nid-1");
+  void s.forceSave();
+  await h.advance(0);
+  assert.equal(h.sent[1].id, "nid-1");
+  assert.equal(h.sent[1].newId, null);
+  assert.equal(h.sent[1].force, true);
+  await h.respond();
+  assert.equal(s.status, "saved");
+});

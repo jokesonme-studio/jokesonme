@@ -364,6 +364,8 @@ export class NoteSaver {
     if (res.kind === "conflict") {
       this.forceNext = false;
       const cur = res.current ?? null;
+      // 新增的建立請求其實已經建好（回應沒收到）、之後又被改過：伺服器回的就是這則；改成用 id 更新，覆蓋與改用別處版本才會生效
+      if (cur && !this.id && this.newId) this.id = this.newId;
       if (cur && cur.text.trim() === fields.text && this.base !== cur.updatedAt) {
         // 伺服器上已經是這次要存的內容（例如上一個請求其實存成功、只是回應沒收到）：不算衝突，換上新的 updated_at 再送一次
         this.base = cur.updatedAt;
