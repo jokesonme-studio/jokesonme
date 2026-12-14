@@ -1,3 +1,6 @@
+// 最後更新：2026-12-13 16:55（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.5）
+// 修改摘要：說明文字補上連結後也能請 Claude 查筆記、新增筆記。
 "use client";
 // 「我的」頁的「連結 Claude」區塊（change claude-ticket-tools）：產生連結碼、安裝外掛的指令、已連結的電腦與撤銷。
 import { useRouter } from "next/navigation";
@@ -47,7 +50,7 @@ export default function ClaudeLink({ devices }: { devices: DeviceView[] }) {
   return (
     <section className="card cl">
       <h2 className="cl-title">連結 Claude</h2>
-      <p className="cl-hint">連結後，在任何資料夾跟 Claude 說「幫我開一張票」，Claude 會先跟你確認內容再開，票記在你名下。每台電腦各連一次。</p>
+      <p className="cl-hint">連結後，在任何資料夾跟 Claude 說「幫我開一張票」，Claude 會先跟你確認內容再開，票記在你名下；也可以說「11 月號有哪些筆記」「幫我記一則筆記」，新增前同樣會先跟你確認。每台電腦各連一次。</p>
       {error ? <div className="notice bad" role="alert">{error}</div> : null}
 
       <ol className="cl-steps">
