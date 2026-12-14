@@ -1,6 +1,6 @@
-// 最後更新：2026-12-15 00:53（台北時間）
-// 誰幫忙的：T3 Code／Claude（Claude Opus 5.5）
-// 修改摘要：第十二輪：手機按「上一頁」只關掉筆記畫面／選分類視窗（照樣立刻存）並回到筆記首頁，不再直接離開頁面（useBackClose：打開時推一筆同網址歷史紀錄，用 ← 關掉時退掉）。第十一輪：手機只留右下角懸浮「＋」（工具列「＋」只在桌機出現），各自畫面上只有一顆新增鈕；按「＋」或 N 先在畫面中央跳出「新增筆記到哪個分類？」（NewNoteCategoryPicker，選好分類／場次或新增分類後才開筆記畫面，取消不建筆記；有沒存上去的新增草稿時照舊直接還原）；筆記畫面左下角的分類視窗（NoteCategoryDrawer）手機桌機一律置中，打開前先讓輸入框失焦收鍵盤。第十輪（Google Keep 體驗）：詳情視窗與新增／編輯表單合併成一個 Keep 式畫面（NoteKeepSheet：手機全螢幕、桌機置中）：點開預設閱讀、點內文就地切成和閱讀同字級的「標題＋內文」兩欄（游標落在點到的字、閱讀位置不跳）、新增直接編輯、已封存唯讀；頂部 ← 返回＋淡色儲存狀態＋封存／還原 icon；底部純 icon 列（分類 icon＋小 chip、已編輯時間、字數、⋮ 更多），分類選單收進底部抽屜（NoteCategoryDrawer）；容器跟著 visualViewport 縮放，鍵盤彈出時底部列貼在鍵盤上方；拿掉手機選場次二級頁。第九輪：自訂分類、自動儲存帶 userId。第八輪以前：見 git 紀錄。
+// 最後更新：2026-12-15 07:25（台北時間）
+// 誰幫忙的：Cub／Claude Code（Claude Opus 5.5）
+// 修改摘要：審查補修：衝突時把別處存的版本顯示出來，可選「改用別處的版本」或「用我這裡的內容覆蓋」；關閉時遇到衝突或不會重試的錯誤（登入過期、內容太長等），提示改成明講「沒有存上去」，不再說會自動存。第十二輪：手機按「上一頁」只關掉筆記畫面／選分類視窗（照樣立刻存）並回到筆記首頁，不再直接離開頁面（useBackClose：打開時推一筆同網址歷史紀錄，用 ← 關掉時退掉）。第十一輪：手機只留右下角懸浮「＋」（工具列「＋」只在桌機出現），各自畫面上只有一顆新增鈕；按「＋」或 N 先在畫面中央跳出「新增筆記到哪個分類？」（NewNoteCategoryPicker，選好分類／場次或新增分類後才開筆記畫面，取消不建筆記；有沒存上去的新增草稿時照舊直接還原）；筆記畫面左下角的分類視窗（NoteCategoryDrawer）手機桌機一律置中，打開前先讓輸入框失焦收鍵盤。第十輪（Google Keep 體驗）：詳情視窗與新增／編輯表單合併成一個 Keep 式畫面（NoteKeepSheet：手機全螢幕、桌機置中）：點開預設閱讀、點內文就地切成和閱讀同字級的「標題＋內文」兩欄（游標落在點到的字、閱讀位置不跳）、新增直接編輯、已封存唯讀；頂部 ← 返回＋淡色儲存狀態＋封存／還原 icon；底部純 icon 列（分類 icon＋小 chip、已編輯時間、字數、⋮ 更多），分類選單收進底部抽屜（NoteCategoryDrawer）；容器跟著 visualViewport 縮放，鍵盤彈出時底部列貼在鍵盤上方；拿掉手機選場次二級頁。第九輪：自訂分類、自動儲存帶 userId。第八輪以前：見 git 紀錄。
 "use client";
 
 import Link from "next/link";
@@ -166,7 +166,7 @@ async function sendAutosave(req: SaveRequest, opts: { keepalive: boolean }): Pro
   } catch {
     return { ok: false, kind: "offline" };
   }
-  let data: { ok?: boolean; id?: string; updatedAt?: string; createdAt?: string; created?: boolean; error?: string } | null = null;
+  let data: { ok?: boolean; id?: string; updatedAt?: string; createdAt?: string; created?: boolean; error?: string; current?: { text?: unknown; updatedAt?: unknown } } | null = null;
   try {
     data = await res.json();
   } catch {
@@ -175,7 +175,11 @@ async function sendAutosave(req: SaveRequest, opts: { keepalive: boolean }): Pro
   if (res.ok && data?.ok && data.id && data.updatedAt) {
     return { ok: true, id: data.id, updatedAt: data.updatedAt, createdAt: data.createdAt ?? data.updatedAt, created: !!data.created };
   }
-  if (res.status === 409) return { ok: false, kind: "conflict", message: data?.error };
+  if (res.status === 409) {
+    const c = data?.current;
+    const current = c && typeof c.text === "string" && typeof c.updatedAt === "string" ? { text: c.text, updatedAt: c.updatedAt } : undefined;
+    return { ok: false, kind: "conflict", message: data?.error, current };
+  }
   if (res.status === 404) return { ok: false, kind: "gone", message: data?.error };
   if (res.status >= 500) return { ok: false, kind: "server", message: "伺服器暫時沒有回應" };
   return { ok: false, kind: "invalid", message: data?.error ?? "沒有存成功" };
@@ -777,6 +781,15 @@ export default function NotesBoard(props: {
         if (saver.savedOnce) start(() => router.refresh());
       };
       if (saver.hasUnsaved()) {
+        // 衝突或不會自動重試的錯誤：明講沒存上去（草稿留在這台裝置，重新打開這則會接回來）
+        if (saver.status === "conflict") {
+          showToast("沒有存上去：這則筆記剛在別處被改過。內容暫存在這台裝置，請重新打開這則筆記，選要留哪個版本");
+          return;
+        }
+        if (saver.status === "error") {
+          showToast(`沒有存上去：${saver.message ?? "儲存失敗"}`);
+          return;
+        }
         // 離線或伺服器錯誤：草稿在這台裝置，背景繼續重試；存好再提示
         showToast("還沒連上伺服器：內容已暫存在這台裝置，連線恢復後會自動存");
         const off = saver.subscribe(() => {
@@ -2031,8 +2044,28 @@ function NoteKeepSheet(props: {
             {props.restored ? <div className="notice nform-restored" role="status">已還原未儲存的內容</div> : null}
             {status === "conflict" ? (
               <div className="notice nform-conflict" role="alert">
-                這則筆記剛在別處（另一個分頁或裝置）被修改，你在這裡打的內容還在、沒有存上去。
-                <button type="button" className="btn btn-sm btn-primary" onClick={() => void saver?.forceSave()}>用這裡的內容覆蓋</button>
+                <p className="nform-conflict-lead">這則筆記剛在別處（另一個分頁、裝置或其他人）被修改，你在這裡打的內容還在、沒有存上去。請選要留哪個版本：</p>
+                {saver?.conflictVersion ? (
+                  <div className="nform-conflict-other">
+                    <div className="nform-conflict-label">別處存的版本</div>
+                    <pre className="nform-conflict-text">{saver.conflictVersion.text}</pre>
+                  </div>
+                ) : null}
+                <div className="nform-conflict-actions">
+                  {saver?.conflictVersion ? (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        const t = saver.acceptServerVersion();
+                        if (t !== null) setText(t);
+                      }}
+                    >
+                      改用別處的版本
+                    </button>
+                  ) : null}
+                  <button type="button" className="btn btn-sm btn-primary" onClick={() => void saver?.forceSave()}>用我這裡的內容覆蓋</button>
+                </div>
               </div>
             ) : null}
           </div>

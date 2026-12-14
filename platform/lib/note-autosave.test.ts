@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 16:10（台北時間）
-// 誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
-// 修改摘要：審查補修：每個請求帶 userId、回 401（帳號換了）時停止重試且草稿留著；自訂分類的送出欄位與舊草稿（ops）還原。第八輪新增：自動儲存核心的測試（停頓才送、只建一則、送出中再打字不亂序、關閉立刻存、離線重試、衝突不覆蓋、草稿還原規則、新增 id 先產生且寫進草稿）。
+// 最後更新：2026-12-15 07:25（台北時間）
+// 誰幫忙的：Cub／Claude Code（Claude Opus 5.5）
+// 修改摘要：審查補修：衝突記下別處版本、改用別處版本、回應遺失時不誤判衝突、不無限重送。審查補修：每個請求帶 userId、回 401（帳號換了）時停止重試且草稿留著；自訂分類的送出欄位與舊草稿（ops）還原。第八輪新增：自動儲存核心的測試（停頓才送、只建一則、送出中再打字不亂序、關閉立刻存、離線重試、衝突不覆蓋、草稿還原規則、新增 id 先產生且寫進草稿）。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isRestorable, NoteSaver, parseDraft, toSaveFields, type NoteDraftValue, type SaveRequest, type SaveResult, type SaverDeps } from "./note-autosave.ts";
@@ -289,4 +289,54 @@ test("自訂分類：送出 category＝分類名稱；舊草稿 scope=ops 還原
   assert.equal(custom?.category, "募資");
   const broken = parseDraft(JSON.stringify({ v: 1, tab: "A", at: 1, text: "壞", scope: "category" }));
   assert.equal(broken?.scope, "other");
+});
+
+test("衝突：記下別處的版本；選「改用別處的版本」→ 內容換成那版、帶新的 updated_at 再存，不會再衝突", async () => {
+  const h = harness();
+  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", userId: "U_me", isNew: false, id: "n1", baseUpdatedAt: "t0", serverValue: v("原文"), value: v("原文") });
+  s.update(v("我改的"));
+  await h.advance(900);
+  await h.respond({ ok: false, kind: "conflict", current: { text: "同事改的", updatedAt: "t9" } });
+  assert.equal(s.status, "conflict");
+  assert.deepEqual(s.conflictVersion, { text: "同事改的", updatedAt: "t9" });
+  const t = s.acceptServerVersion();
+  assert.equal(t, "同事改的");
+  assert.equal(s.conflictVersion, null);
+  assert.equal(s.current.text, "同事改的");
+  // 分類沒變：跟伺服器一致，不用再寫一次，草稿清掉
+  await h.advance(900);
+  assert.equal(h.sent.length, 1);
+  assert.equal(s.status, "saved");
+  assert.ok(!h.store.has("d"));
+  // 之後再改，帶的是別處那版的 updated_at，不會再衝突
+  s.update(v("同事改的＋我補一句"));
+  await h.advance(900);
+  assert.equal(h.sent.length, 2);
+  assert.equal(h.sent[1].baseUpdatedAt, "t9");
+  assert.equal(h.sent[1].force, false);
+  await h.respond();
+  assert.equal(s.status, "saved");
+});
+
+test("衝突但伺服器上已經是這次的內容（上一個回應沒收到）：不跳衝突，換新的 updated_at 自動再送", async () => {
+  const h = harness();
+  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", userId: "U_me", isNew: false, id: "n1", baseUpdatedAt: "t0", serverValue: v("原文"), value: v("原文") });
+  s.update(v("我改的"));
+  await h.advance(900);
+  await h.respond({ ok: false, kind: "conflict", current: { text: "我改的", updatedAt: "t5" } });
+  assert.notEqual(s.status, "conflict");
+  assert.equal(h.sent.length, 2);
+  assert.equal(h.sent[1].baseUpdatedAt, "t5");
+  await h.respond();
+  assert.equal(s.status, "saved");
+});
+
+test("衝突時伺服器內容一樣、但 updated_at 也沒變：不無限重送，停在衝突", async () => {
+  const h = harness();
+  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", userId: "U_me", isNew: false, id: "n1", baseUpdatedAt: "t0", serverValue: v("原文"), value: v("原文") });
+  s.update(v("我改的"));
+  await h.advance(900);
+  await h.respond({ ok: false, kind: "conflict", current: { text: "我改的", updatedAt: "t0" } });
+  assert.equal(s.status, "conflict");
+  assert.equal(h.sent.length, 1);
 });

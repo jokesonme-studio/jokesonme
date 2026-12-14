@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 15:20（台北時間）
-// 誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
-// 修改摘要：審查補修：每個請求帶上開表單時的登入者 userId（另一個分頁換帳號後，背景重試會被伺服器以 401 擋下、停止重試、草稿留著）；分類改成可以是看笑營運或自訂分類（scope=category＋category 名稱，舊草稿 ops 照樣還原）。第八輪新增：筆記「打到哪裡、存到哪裡」自動儲存的核心（停頓後存、關閉立刻存、一次只送一個請求、失敗自動重試、localStorage 草稿、兩個分頁同時改的衝突偵測）；新增時先在瀏覽器產生筆記 id（newId），關分頁時送出的建立請求或還原草稿重送都不會建出第二則。
+// 最後更新：2026-12-15 07:25（台北時間）
+// 誰幫忙的：Cub／Claude Code（Claude Opus 5.5）
+// 修改摘要：審查補修：衝突時記下別處的版本（conflictVersion），新增 acceptServerVersion 讓使用者改用別處的版本；伺服器上已是這次要存的內容（回應沒收到）時不算衝突，換新的 updated_at 自動再送。審查補修：每個請求帶上開表單時的登入者 userId（另一個分頁換帳號後，背景重試會被伺服器以 401 擋下、停止重試、草稿留著）；分類改成可以是看笑營運或自訂分類（scope=category＋category 名稱，舊草稿 ops 照樣還原）。第八輪新增：筆記「打到哪裡、存到哪裡」自動儲存的核心（停頓後存、關閉立刻存、一次只送一個請求、失敗自動重試、localStorage 草稿、兩個分頁同時改的衝突偵測）；新增時先在瀏覽器產生筆記 id（newId），關分頁時送出的建立請求或還原草稿重送都不會建出第二則。
 //
 // 純邏輯，不碰 React 與資料庫；送出方式（fetch）、儲存空間（localStorage）與計時器都由呼叫端注入，方便單元測試。
 // 規則：
@@ -35,7 +35,11 @@ export type SaveRequest = {
 
 export type SaveResult =
   | { ok: true; id: string; updatedAt: string; createdAt: string; created: boolean }
-  | { ok: false; kind: "conflict" | "offline" | "server" | "invalid" | "gone"; message?: string };
+  | { ok: false; kind: "conflict"; message?: string; current?: ServerVersion }
+  | { ok: false; kind: "offline" | "server" | "invalid" | "gone"; message?: string };
+
+/** 衝突時伺服器上的那一版（別處剛存的內容）。 */
+export type ServerVersion = { text: string; updatedAt: string };
 
 export type SaverStatus =
   | "idle" // 還沒有內容（新增）或剛打開沒改過
@@ -148,6 +152,8 @@ export class NoteSaver {
   /** 這次編輯期間是否成功存過（關閉時決定要不要提示「已新增／已更新」）。 */
   savedOnce = false;
   createdId: string | null = null;
+  /** 衝突時別處存的那一版（畫面並排給使用者選）；沒衝突是 null。 */
+  conflictVersion: ServerVersion | null = null;
   readonly isNew: boolean;
   readonly draftKey: string;
   readonly newId: string | null;
@@ -240,8 +246,35 @@ export class NoteSaver {
   /** 衝突時使用者選「用這裡的內容覆蓋」。 */
   forceSave(): Promise<void> {
     this.forceNext = true;
+    this.conflictVersion = null;
     this.setStatus("pending");
     return this.flush();
+  }
+
+  /**
+   * 衝突時使用者選「改用別處的版本」：放棄這裡的內容，改成別處存的那版，回傳那版文字（表單要換成它）。
+   * 分類維持表單上的選擇：之後照常自動存一次（帶上新的 updated_at，不會再衝突）。
+   */
+  acceptServerVersion(): string | null {
+    const cv = this.conflictVersion;
+    if (!cv) return null;
+    this.conflictVersion = null;
+    this.forceNext = false;
+    this.base = cv.updatedAt;
+    this.value = { ...this.value, text: cv.text };
+    this.server = this.server ? { ...this.server, text: cv.text.trim() } : null;
+    this.rev += 1;
+    this.message = null;
+    if (this.isSynced()) {
+      this.removeDraft();
+      this.setStatus("saved");
+      this.settle();
+    } else {
+      this.persistDraft();
+      this.setStatus("pending");
+      this.schedule();
+    }
+    return cv.text;
   }
 
   /** 沒有在送、也沒有排程中的變更（或已停在需要使用者處理的狀態）。 */
@@ -330,6 +363,15 @@ export class NoteSaver {
     }
     if (res.kind === "conflict") {
       this.forceNext = false;
+      const cur = res.current ?? null;
+      if (cur && cur.text.trim() === fields.text && this.base !== cur.updatedAt) {
+        // 伺服器上已經是這次要存的內容（例如上一個請求其實存成功、只是回應沒收到）：不算衝突，換上新的 updated_at 再送一次
+        this.base = cur.updatedAt;
+        this.setStatus("pending");
+        void this.kick();
+        return;
+      }
+      this.conflictVersion = cur;
       this.message = res.message ?? null;
       this.setStatus("conflict");
       return this.settle();

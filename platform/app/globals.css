@@ -1,6 +1,6 @@
-/* 最後更新：2026-12-14 15:32（台北時間）
-   誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
-   修改摘要：第十一輪：分類視窗 .keep-cat 手機桌機一律畫面置中（不再從底部滑出，max-height min(80dvh, 560px) 內部捲動）；工具列「＋」在手機隱藏（只留懸浮「＋」）。第十輪（Google Keep 體驗）：詳情視窗與筆記表單樣式換成 Keep 式筆記畫面（.keep-*：手機全螢幕、桌機置中；閱讀與編輯同字級；底部純 icon 列與分類 chip、⋮ 選單；分類抽屜 .keep-cat；容器跟著 --vv-top／--vv-height 縮到鍵盤上方），刪掉沒用到的 .note-detail-*、.note-form-sheet、.nform-text／actions／archive／pick-*。第九輪：「＋ 新增分類」（.nform-add-cat*）。第八輪以前：見 git 紀錄。 */
+/* 最後更新：2026-12-15 07:25（台北時間）
+   誰幫忙的：Cub／Claude Code（Claude Opus 5.5）
+   修改摘要：審查補修：衝突提示改成直式並排顯示別處的版本（.nform-conflict-*）。第十一輪：分類視窗 .keep-cat 手機桌機一律畫面置中（不再從底部滑出，max-height min(80dvh, 560px) 內部捲動）；工具列「＋」在手機隱藏（只留懸浮「＋」）。第十輪（Google Keep 體驗）：詳情視窗與筆記表單樣式換成 Keep 式筆記畫面（.keep-*：手機全螢幕、桌機置中；閱讀與編輯同字級；底部純 icon 列與分類 chip、⋮ 選單；分類抽屜 .keep-cat；容器跟著 --vv-top／--vv-height 縮到鍵盤上方），刪掉沒用到的 .note-detail-*、.note-form-sheet、.nform-text／actions／archive／pick-*。第九輪：「＋ 新增分類」（.nform-add-cat*）。第八輪以前：見 git 紀錄。 */
 /* 視覺：Soft UI，2026-11-12 改版（openspec change soft-ui-orange）。
    象牙白底；卡片微微浮起、沒有外框；按鈕是膠囊形；輸入類元件往內凹。
    強調色只有橘色：「下一場」大卡、主要按鈕與＋、目前分頁、選取狀態、急件日期、勾選框、進度條、圖表主要系列。 */
@@ -1095,7 +1095,12 @@ body > div > .oy-modal { z-index: 61; }
 .nform-count { flex: none; font-style: normal; font-variant-numeric: tabular-nums; color: var(--ink-2); font-weight: 700; }
 .nform-count.full { color: var(--danger-fin); }
 .nform-restored { display: flex; align-items: center; gap: 8px; }
-.nform-conflict { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--danger-bg); border-color: var(--danger-bg); }
+.nform-conflict { display: flex; flex-direction: column; align-items: stretch; gap: 8px; background: var(--danger-bg); border-color: var(--danger-bg); }
+.nform-conflict-lead { margin: 0; }
+.nform-conflict-other { background: var(--surface); border-radius: 8px; padding: 8px 10px; }
+.nform-conflict-label { font-size: 13px; color: var(--ink-2); margin-bottom: 4px; }
+.nform-conflict-text { margin: 0; max-height: 30vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font: inherit; }
+.nform-conflict-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .nform-hint { margin: 4px 10px 6px 14px; font-weight: 500; color: var(--ink-2); }
 
 /* 筆記表單：＋ 新增分類（自訂分類；只用既有變數，不新增顏色） */
