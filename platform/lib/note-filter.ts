@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 08:55（台北時間）
+// 最後更新：2026-12-14 09:25（台北時間）
 // 誰幫忙的：OpenBot／Claude Opus 5.5
-// 修改摘要：第五輪：演出清單改成只列即將演出＋今年，其他年份改用 splitShowPicker 收進彈窗（matchesShowQuery 搜尋）。第四輪：預設排序改回最近更新；新增演出清單分組（即將演出＋依年份、可搜尋）與工具列三場快捷演出。第三輪：分類只剩「演出筆記／看笑營運／未分類筆記」、拿掉未關聯演出、預設排序改最近演出（尚未演出→其他筆記→已演完）並依場次分組、網址參數簡化與舊參數相容。
+// 修改摘要：第六輪：新增 noteDetailParts（詳情視窗的標題與內容拆法）。第五輪：演出清單改成只列即將演出＋今年，其他年份改用 splitShowPicker 收進彈窗（matchesShowQuery 搜尋）。第四輪：預設排序改回最近更新；新增演出清單分組（即將演出＋依年份、可搜尋）與工具列三場快捷演出。第三輪：分類只剩「演出筆記／看笑營運／未分類筆記」、拿掉未關聯演出、預設排序改最近演出（尚未演出→其他筆記→已演完）並依場次分組、網址參數簡化與舊參數相容。
 //
 // 筆記的分類、篩選、排序與卡片摘要（change notes-claude-tools-and-filter；spec idea-library、claude-ticket-tools）。
 // 分類只有三個：有掛演出＝演出筆記；沒掛演出且 category＝看笑營運＝看笑營運；其餘一律＝未分類筆記。
@@ -293,6 +293,19 @@ export type NoteCardPreview = {
   title: string | null;
   body: string;
 };
+
+/**
+ * 詳情視窗用：標題＝卡片預覽的標題（# 開頭、單行短筆記或簡短首行），內容＝標題那一行之後的原文（保留 Markdown）。
+ * 沒有明顯標題（首行太長、清單、引用、網址）時，標題取第一行開頭 30 字，內容仍是完整原文。
+ */
+export function noteDetailParts(text: string): { title: string; body: string } {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  const firstIdx = lines.findIndex((l) => l.trim().length > 0);
+  if (firstIdx === -1) return { title: "（空白筆記）", body: "" };
+  const preview = parseNoteCard(text);
+  if (preview.title) return { title: preview.title, body: lines.slice(firstIdx + 1).join("\n").trim() };
+  return { title: noteExcerpt(stripInlineMd(lines[firstIdx].trim().replace(/^([-*>]|\d{1,3}[.)])\s*/, "")), 30), body: text.trim() };
+}
 
 /** 把筆記文字整理成卡片預覽：拆出標題（# 開頭、單行短筆記、或簡短首行）與清理後內文，不擷取圖片。 */
 export function parseNoteCard(text: string): NoteCardPreview {

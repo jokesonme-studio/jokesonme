@@ -1,6 +1,6 @@
-/* 最後更新：2026-12-14 09:15（台北時間）
+/* 最後更新：2026-12-14 09:30（台北時間）
    誰幫忙的：OpenBot／Claude Opus 5.5
-   修改摘要：筆記頁第五輪：三大區標題改成三種克制風格（.hs-a 極簡文字／.hs-b 小標籤＋細線／.hs-c 柔和膠囊）、「其他年份…」按鈕與彈窗（.oy-*）；拿掉第四輪橘底粗條標題與年份收合樣式。第四輪：最近演出三大區可收合的橘色標題列、場次小標題降一級、卡片一律左→右格狀、工具列三場快捷 chip、演出清單搜尋與年份收合（固定高度捲動）；只用既有變數。 */
+   修改摘要：筆記頁第六輪：區塊標題定案風格 B（拿掉 A／C）；筆記分類 tag 統一成一種低調樣式（.note-tag）；卡片拿掉作者時間；詳情視窗內容下方加分類／作者／時間小區塊（.note-detail-foot）。第五輪：三大區標題改成三種克制風格（.hs-a 極簡文字／.hs-b 小標籤＋細線／.hs-c 柔和膠囊）、「其他年份…」按鈕與彈窗（.oy-*）；拿掉第四輪橘底粗條標題與年份收合樣式。第四輪：最近演出三大區可收合的橘色標題列、場次小標題降一級、卡片一律左→右格狀、工具列三場快捷 chip、演出清單搜尋與年份收合（固定高度捲動）；只用既有變數。 */
 /* 視覺：Soft UI，2026-11-12 改版（openspec change soft-ui-orange）。
    象牙白底；卡片微微浮起、沒有外框；按鈕是膠囊形；輸入類元件往內凹。
    強調色只有橘色：「下一場」大卡、主要按鈕與＋、目前分頁、選取狀態、急件日期、勾選框、進度條、圖表主要系列。 */
@@ -963,32 +963,16 @@ html:has(.show-modal), body:has(.show-modal), html:has(.note-detail-sheet), body
 .notes-sections { gap: 22px; }
 .notes-section { gap: 12px; }
 .notes-section-title { margin: 0; }
-/* 第五輪：拿掉第四輪「淡橘底＋左側粗橘條＋大橘字」，改成三種克制風格（預覽參數 hs=a|b|c）。共同：整列可點、箭頭、筆數；場次小標題一律比大區塊低一級。 */
-.notes-section-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 4px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font-weight: 700; text-align: left; cursor: pointer; }
+/* 三大區標題（第六輪定案：小標籤型，原第五輪的風格 B）：小字、字距加寬的區段標籤，接一條延伸到右側的細線與筆數；橘色只用在箭頭。整列可點。 */
+.notes-section-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 6px 4px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font-size: 14px; font-weight: 700; letter-spacing: .16em; text-align: left; cursor: pointer; }
 .notes-section-head:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.notes-section-chev { flex: none; width: 16px; height: 16px; color: var(--ink-3); transition: transform .15s ease; }
+.notes-section-chev { flex: none; width: 14px; height: 14px; color: var(--brand); transition: transform .15s ease; }
 .notes-section-head[aria-expanded="true"] .notes-section-chev { transform: rotate(90deg); }
 .notes-section-name { min-width: 0; }
-.notes-section-count { flex: none; font-variant-numeric: tabular-nums; }
-/* A 極簡文字型：深色粗體標題＋小號橘色筆數徽章，下方一條細分隔線，無底色。 */
-.hs-a .notes-section-head { font-size: var(--fs-title); border-bottom: 1px solid var(--line); border-radius: 0; padding: 8px 4px; }
-.hs-a .notes-section-head:hover .notes-section-chev { color: var(--ink); }
-.hs-a .notes-section-name { margin-right: 2px; }
-.hs-a .notes-section-count { min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; background: var(--brand-4); color: var(--brand-deep); font-size: 12px; line-height: 20px; text-align: center; font-weight: 700; }
-/* B 小標籤型：小字、字距加寬的區段標籤，接一條延伸到右側的細線與筆數；橘色只用在箭頭。 */
-.hs-b .notes-section-head { gap: 10px; min-height: 40px; font-size: 14px; letter-spacing: .16em; color: var(--ink); }
-.hs-b .notes-section-head:hover .notes-section-rule { background: var(--ink-3); }
-.hs-b .notes-section-chev { width: 14px; height: 14px; color: var(--brand); }
-.hs-b .notes-section-rule { flex: 1 1 auto; height: 1px; background: var(--line); }
-.hs-b .notes-section-count { letter-spacing: 0; font-weight: 500; color: var(--ink-3); }
-.hs-b .notes-show-head { font-weight: 600; }
-/* C 柔和膠囊型：標題本身是一顆低彩度的 Soft UI 膠囊（收合＝凸起、展開＝凹陷），不鋪滿整列；膠囊右側空白也可點。 */
-.hs-c .notes-section-head { padding: 2px 0; min-height: 48px; font-size: var(--fs-body); }
-.hs-c .notes-section-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px 0 12px; border-radius: 999px; background: var(--surface); box-shadow: var(--raise-sm); transition: box-shadow .15s ease, background .15s ease; }
-.hs-c .notes-section-head[aria-expanded="true"] .notes-section-pill { background: var(--surface-2); box-shadow: var(--press); }
-.hs-c .notes-section-head:hover .notes-section-chev { color: var(--brand); }
-.hs-c .notes-section-count { font-size: var(--fs-secondary); font-weight: 500; color: var(--ink-3); }
-.notes-section-pill { display: contents; }
+.notes-section-rule { flex: 1 1 auto; height: 1px; background: var(--line); }
+.notes-section-head:hover .notes-section-rule { background: var(--ink-3); }
+.notes-section-count { flex: none; letter-spacing: 0; font-weight: 500; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.notes-sections .notes-show-head { font-weight: 600; }
 .notes-section-body { display: flex; flex-direction: column; gap: 14px; }
 .notes-show-group { gap: 8px; }
 .notes-show-group + .notes-show-group { margin-top: 2px; }
@@ -1045,3 +1029,12 @@ html:has(.oy-modal), body:has(.oy-modal) { overflow: hidden; }
   .oy-back { visibility: hidden; }
   .oy-list .nf-row { min-height: 40px; }
 }
+
+/* 筆記頁第六輪（J-22）：分類 tag 統一、卡片精簡、詳情視窗下方資訊區。只用既有 Soft UI 變數。 */
+/* 所有筆記分類 tag（演出場次、看笑營運、未分類筆記、LINE）同一種低調樣式：淺底、次要字色、小字膠囊。 */
+.note-tag { display: inline-block; max-width: 100%; padding: 1px 10px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); font-size: 12px; font-weight: 500; line-height: 1.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.note-card-foot { padding: 0 14px 12px; }
+.note-detail-title { font-size: var(--fs-title); font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+.note-detail-foot { display: flex; flex-direction: column; gap: 6px; margin: 4px 2px 14px; padding-top: 10px; border-top: 1px solid var(--line-2); }
+.note-detail-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.note-detail-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 0; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }

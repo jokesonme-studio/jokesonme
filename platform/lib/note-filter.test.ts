@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 08:55（台北時間）
+// 最後更新：2026-12-14 09:25（台北時間）
 // 誰幫忙的：OpenBot／Claude Opus 5.5
-// 修改摘要：第五輪：演出清單測試改成「即將演出＋今年／其他年份收彈窗」與搜尋。第四輪：預設排序改回最近更新，補演出清單分組（即將演出＋年份＋搜尋）與三場快捷演出測試。第三輪：測試改成三分類（演出筆記／看笑營運／未分類筆記）、舊參數相容導向、最近演出三區（尚未演出→其他筆記→已演完）依場次分組。
+// 修改摘要：第六輪：補詳情視窗標題／內容拆法測試。第五輪：演出清單測試改成「即將演出＋今年／其他年份收彈窗」與搜尋。第四輪：預設排序改回最近更新，補演出清單分組（即將演出＋年份＋搜尋）與三場快捷演出測試。第三輪：測試改成三分類（演出筆記／看笑營運／未分類筆記）、舊參數相容導向、最近演出三區（尚未演出→其他筆記→已演完）依場次分組。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -19,6 +19,7 @@ import {
   parseCategoryInput,
   parseNoteCard,
   matchesShowQuery,
+  noteDetailParts,
   splitShowPicker,
   quickUpcomingShows,
   shortShowName,
@@ -287,4 +288,16 @@ test("摘要：換行壓成空白、超過長度加…", () => {
   assert.equal(noteExcerpt("# 開場\n\n- 快問快答"), "# 開場 - 快問快答");
   assert.equal(noteExcerpt("一二三四五", 3), "一二三…");
   assert.equal(noteExcerpt("一二三", 3), "一二三");
+});
+
+test("詳情視窗：標題取筆記標題、內容是其後原文；沒有明顯標題時取首行開頭當標題、內容保留全文", () => {
+  assert.deepEqual(noteDetailParts("# 開場段子\n\n**第一句**要快"), { title: "開場段子", body: "**第一句**要快" });
+  assert.deepEqual(noteDetailParts("跨年倒數流程\n23:58 全員上台"), { title: "跨年倒數流程", body: "23:58 全員上台" });
+  assert.deepEqual(noteDetailParts("只有一行的筆記"), { title: "只有一行的筆記", body: "" });
+  const long = "這是一段很長很長的第一行，".repeat(6) + "\n第二行";
+  const p = noteDetailParts(long);
+  assert.ok(p.title.endsWith("…") && [...p.title].length === 31);
+  assert.equal(p.body, long);
+  assert.deepEqual(noteDetailParts("- 清單一\n- 清單二"), { title: "清單一", body: "- 清單一\n- 清單二" });
+  assert.deepEqual(noteDetailParts("  \n  "), { title: "（空白筆記）", body: "" });
 });

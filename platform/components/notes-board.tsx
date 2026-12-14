@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 09:05（台北時間）
+// 最後更新：2026-12-14 09:20（台北時間）
 // 誰幫忙的：OpenBot／Claude Opus 5.5
-// 修改摘要：第五輪：三大區標題改成三種克制風格（預覽參數 hs=a|b|c 切換，預設 A）；最近演出第一次進來只展開尚未演出；演出清單只列即將演出＋今年，其他年份改用「其他年份…」彈窗（年份切換＋搜尋）。第四輪：預設最近更新；工具列三場快捷演出 chip；最近演出三大區可收合（記在 localStorage）並加橘色區隔；演出清單改成搜尋＋即將演出＋依年份收合、在固定高度內捲動。第三輪：分類清單式篩選（手機底部抽屜／桌機漏斗 popover，演出筆記可展開各場）、預設全部＋最近演出三區且每場一組加場次小標題、工具列顯示目前分類並可一鍵回全部筆記。
+// 修改摘要：第六輪：區塊標題定案風格 B（拿掉 A／C 與 hs 預覽參數）；卡片只留標題、摘要與分類 tag（tag 統一低調樣式）；詳情視窗以筆記標題當標題，分類／作者／建立時間移到內容下方小區塊。第五輪：三大區標題改成三種克制風格（預覽參數 hs=a|b|c 切換，預設 A）；最近演出第一次進來只展開尚未演出；演出清單只列即將演出＋今年，其他年份改用「其他年份…」彈窗（年份切換＋搜尋）。第四輪：預設最近更新；工具列三場快捷演出 chip；最近演出三大區可收合（記在 localStorage）並加橘色區隔；演出清單改成搜尋＋即將演出＋依年份收合、在固定高度內捲動。第三輪：分類清單式篩選（手機底部抽屜／桌機漏斗 popover，演出筆記可展開各場）、預設全部＋最近演出三區且每場一組加場次小標題、工具列顯示目前分類並可一鍵回全部筆記。
 "use client";
 
 import Link from "next/link";
@@ -20,6 +20,7 @@ import {
   ideasHref,
   matchesNoteQuery,
   noteCategory,
+  noteDetailParts,
   NOTE_SORT_OPTIONS,
   OPS_NOTES,
   OTHER_NOTES,
@@ -103,27 +104,6 @@ function readSections(): string {
   }
 }
 const getServerSections = () => DEFAULT_COLLAPSED;
-
-// 三大區標題風格（預覽用，柏文選定後只留一種）：網址 ?hs=a|b|c；帶過一次就記在這個分頁（sessionStorage），換排序或篩選也不跑掉。
-export type HeaderStyle = "a" | "b" | "c";
-const HS_STORAGE_KEY = "jk_notes_hs_preview";
-const hsListeners = new Set<() => void>();
-function subscribeHs(cb: () => void) {
-  hsListeners.add(cb);
-  return () => {
-    hsListeners.delete(cb);
-  };
-}
-function readHs(): string {
-  try {
-    return window.sessionStorage.getItem(HS_STORAGE_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-function asHeaderStyle(v: string | null | undefined): HeaderStyle | null {
-  return v === "a" || v === "b" || v === "c" ? v : null;
-}
 function parseCollapsed(raw: string): Set<string> {
   try {
     const v: unknown = JSON.parse(raw);
@@ -132,6 +112,7 @@ function parseCollapsed(raw: string): Set<string> {
     return new Set();
   }
 }
+
 
 type Patch =
   | { kind: "add"; note: NoteCardItem }
@@ -191,7 +172,6 @@ export default function NotesBoard(props: {
   counts: { all: number; archived: number };
   quickShows: QuickShow[];
   today: string;
-  headerStyle: HeaderStyle | null;
   archived: boolean;
   filter: NoteFilter | null;
   filterLabel: string;
@@ -208,17 +188,6 @@ export default function NotesBoard(props: {
   const viewMode = useSyncExternalStore(subscribeViewMode, readViewMode, getServerViewMode);
   const collapsedRaw = useSyncExternalStore(subscribeSections, readSections, getServerSections);
   const collapsed = useMemo(() => parseCollapsed(collapsedRaw), [collapsedRaw]);
-  const storedHs = useSyncExternalStore(subscribeHs, readHs, () => "");
-  const headerStyle: HeaderStyle = props.headerStyle ?? asHeaderStyle(storedHs) ?? "a";
-  useEffect(() => {
-    if (!props.headerStyle) return;
-    try {
-      window.sessionStorage.setItem(HS_STORAGE_KEY, props.headerStyle);
-    } catch {
-      // ignore
-    }
-    for (const cb of hsListeners) cb();
-  }, [props.headerStyle]);
   const toggleSection = (key: string) => {
     const next = new Set(collapsed);
     if (next.has(key)) next.delete(key);
@@ -314,10 +283,10 @@ export default function NotesBoard(props: {
     setEditingDetail(false);
   };
 
-  // 卡片標籤：演出筆記標場次（在「最近演出」的場次群組裡已有小標題就不重複），其餘標分類名
+  // 卡片標籤：演出筆記標場次（在「最近演出」的場次群組裡已有小標題就不重複），其餘標分類名；全部同一種低調樣式（.note-tag）
   const renderBadge = (note: NoteCardItem, inShowGroup: boolean) => {
-    if (note.showId) return inShowGroup ? null : <span className="tag free">{note.showName ?? SHOW_NOTES}</span>;
-    return <span className="tag">{noteCategory(null, note.category)}</span>;
+    if (note.showId) return inShowGroup ? null : <span className="note-tag">{note.showName ?? SHOW_NOTES}</span>;
+    return <span className="note-tag">{noteCategory(null, note.category)}</span>;
   };
 
   const renderCollection = (list: NoteCardItem[], inShowGroup = false) =>
@@ -325,7 +294,6 @@ export default function NotesBoard(props: {
       <div className="note-masonry" data-view="cards">
         {list.map((note) => {
           const preview = parseNoteCard(note.text);
-          const displayTime = sort === "created_desc" || sort === "created_asc" ? note.createdAt : note.updatedAt;
           const badge = renderBadge(note, inShowGroup);
           return (
             <article
@@ -347,18 +315,12 @@ export default function NotesBoard(props: {
                   <p className={preview.title ? "note-card-body" : "note-card-lead"}>{preview.body}</p>
                 ) : null}
               </div>
-              <div className="note-card-foot">
-                {badge || note.viaLine ? (
-                  <div className="note-card-badges">
-                    {badge}
-                    {note.viaLine ? <span className="tag">LINE</span> : null}
-                  </div>
-                ) : null}
-                <div className="note-card-meta">
-                  <span>{note.author}</span>
-                  <span>{formatTaipeiDateTime(displayTime)}</span>
+              {/* 卡片只留標題、摘要與分類 tag；作者、時間、LINE 來源在詳情視窗最下方 */}
+              {badge ? (
+                <div className="note-card-foot">
+                  <div className="note-card-badges">{badge}</div>
                 </div>
-              </div>
+              ) : null}
             </article>
           );
         })}
@@ -390,7 +352,7 @@ export default function NotesBoard(props: {
                 ) : null}
                 <div className="meta">
                   {badge}
-                  {note.viaLine ? <span className="tag">LINE</span> : null}
+                  {note.viaLine ? <span className="note-tag">LINE</span> : null}
                   <span>{note.author}</span>
                   <span>{formatTaipeiDateTime(displayTime)}</span>
                 </div>
@@ -579,7 +541,7 @@ export default function NotesBoard(props: {
           )}
         </div>
       ) : nearestSections ? (
-        <div className={`notes-sections hs-${headerStyle}`} data-sort="nearest_show" data-hs={headerStyle}>
+        <div className="notes-sections" data-sort="nearest_show">
           {nearestSections.map((sec) => (
             <section
               key={sec.key}
@@ -597,12 +559,10 @@ export default function NotesBoard(props: {
                     aria-controls={`notes-sec-${sec.key}`}
                     onClick={() => toggleSection(sec.key)}
                   >
-                    <span className="notes-section-pill">
-                      <IconChevron className="notes-section-chev" />
-                      <span className="notes-section-name">{sec.title}</span>
-                      {headerStyle === "b" ? <span className="notes-section-rule" aria-hidden="true" /> : null}
-                      <span className="notes-section-count">{headerStyle === "a" ? sec.count : `${sec.count} 則`}</span>
-                    </span>
+                    <IconChevron className="notes-section-chev" />
+                    <span className="notes-section-name">{sec.title}</span>
+                    <span className="notes-section-rule" aria-hidden="true" />
+                    <span className="notes-section-count">{sec.count} 則</span>
                   </button>
                 </h2>
               )}
@@ -1052,6 +1012,10 @@ function NoteSortSheet(props: { sort: NoteSort; onSelect: (sort: NoteSort) => vo
   );
 }
 
+/**
+ * 筆記詳情：視窗標題＝筆記標題（沒有明顯標題時取第一行開頭），下面是內容；
+ * 分類、作者、建立時間（台北）放在內容最下方的小區塊，分類用統一的 tag，作者與時間最淡。
+ */
 function NoteDetailSheet(props: {
   note: NoteCardItem;
   archived: boolean;
@@ -1064,32 +1028,40 @@ function NoteDetailSheet(props: {
   const { note } = props;
   const editable = !props.archived && !note.id.startsWith("tmp-");
   const updatedDiffers = note.updatedAt !== note.createdAt;
+  const parts = useMemo(() => noteDetailParts(note.text), [note.text]);
 
   return (
     <div className="sheet-backdrop" onClick={props.onClose}>
       <div className="sheet note-detail-sheet" role="dialog" aria-modal="true" aria-labelledby="note-detail-title" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
-          <h2 id="note-detail-title">筆記內容</h2>
+          <h2 id="note-detail-title" className="note-detail-title">{parts.title}</h2>
           <button type="button" className="icon-btn" onClick={props.onClose} aria-label="關閉"><IconClose /></button>
         </div>
 
-        <div className="note-detail-meta">
-          {note.showName ? (
-            <span className="tag free">
-              {note.showDate ? `${formatMonthDay(note.showDate)}・` : ""}
-              {note.showName}
-            </span>
-          ) : null}
-          {!note.showId ? <span className="tag">{noteCategory(null, note.category)}</span> : null}
-          {note.viaLine ? <span className="tag">LINE</span> : null}
-          <span>{note.author}</span>
-          <span>建立 {formatTaipeiDateTime(note.createdAt)}</span>
-          {updatedDiffers ? <span>更新 {formatTaipeiDateTime(note.updatedAt)}</span> : null}
-        </div>
+        {parts.body ? (
+          <div className="note-detail-body">
+            <RichText text={parts.body} />
+          </div>
+        ) : null}
 
-        <div className="note-detail-body">
-          <RichText text={note.text} />
-        </div>
+        <footer className="note-detail-foot">
+          <div className="note-detail-tags">
+            {note.showId ? (
+              <span className="note-tag">
+                {note.showDate ? `${formatMonthDay(note.showDate)}・` : ""}
+                {note.showName ?? SHOW_NOTES}
+              </span>
+            ) : (
+              <span className="note-tag">{noteCategory(null, note.category)}</span>
+            )}
+          </div>
+          <p className="note-detail-meta">
+            <span>{note.author}</span>
+            <span>建立 {formatTaipeiDateTime(note.createdAt)}</span>
+            {updatedDiffers ? <span>更新 {formatTaipeiDateTime(note.updatedAt)}</span> : null}
+            {note.viaLine ? <span>來自 LINE</span> : null}
+          </p>
+        </footer>
 
         <div className="actions note-detail-actions">
           {editable ? (
