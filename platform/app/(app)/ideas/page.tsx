@@ -1,11 +1,11 @@
-// 最後更新：2026-12-14 09:05（台北時間）
+// 最後更新：2026-12-14 09:20（台北時間）
 // 誰幫忙的：OpenBot／Claude Opus 5.5
-// 修改摘要：第三輪：預設全部筆記＋最近演出排序；分類只剩演出筆記／看笑營運／未分類筆記；舊網址參數（v=、pick=、舊 cat）導向新網址。
+// 修改摘要：第四輪：預設排序改回最近更新、傳入工具列三場快捷演出。第三輪：預設全部筆記；分類只剩演出筆記／看笑營運／未分類筆記；舊網址參數（v=、pick=、舊 cat）導向新網址。
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requirePage } from "@/lib/auth/current";
 import { listIdeas } from "@/lib/ideas";
-import { filterNotes, isExtraNoteCategory, noteFilterLabel, noteFilterOptions, normalizeIdeasParams } from "@/lib/note-filter";
+import { filterNotes, isExtraNoteCategory, noteFilterLabel, noteFilterOptions, normalizeIdeasParams, quickUpcomingShows } from "@/lib/note-filter";
 import { listPerformances, pickableShows, seriesOf, toPickerData } from "@/lib/shows";
 import { listUsers, nameMap } from "@/lib/todos";
 import { todayInTaipei } from "@/lib/dates";
@@ -14,8 +14,8 @@ import TopBar from "@/components/top-bar";
 import NotesBoard, { type NoteCardItem } from "@/components/notes-board";
 
 // 筆記頁（spec idea-library「Idea library page」；資料表與路徑仍叫 ideas）。
-// 網址：cat=演出筆記|看笑營運|未分類筆記、show=<演出 id>、archived=1、sort=（預設最近演出不寫）、q=。
-// 預設＝全部未封存筆記，依「最近演出」分三區：尚未演出 → 其他筆記（看笑營運＋未分類筆記）→ 已演完。
+// 網址：cat=演出筆記|看笑營運|未分類筆記、show=<演出 id>、archived=1、sort=（預設最近更新不寫）、q=。
+// 預設＝全部未封存筆記、依最近更新；選「最近演出」排序時分三區：尚未演出 → 其他筆記（看笑營運＋未分類筆記）→ 已演完。
 export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
   const sp = await searchParams;
   const params = normalizeIdeasParams(sp);
@@ -87,6 +87,7 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
         showMetaById={showMetaById}
         options={options}
         counts={{ all: active.length, archived: archived.length }}
+        quickShows={quickUpcomingShows(shows, today)}
         today={today}
         archived={params.archived}
         filter={filter}

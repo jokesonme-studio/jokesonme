@@ -1,10 +1,10 @@
-// 最後更新：2026-12-14 09:20（台北時間）
+// 最後更新：2026-12-14 09:40（台北時間）
 // 誰幫忙的：OpenBot／Claude Opus 5.5
-// 修改摘要：第三輪：分類清單式篩選（手機底部抽屜／桌機漏斗 popover，演出筆記可展開各場）、預設全部＋最近演出三區且每場一組加場次小標題、工具列顯示目前分類並可一鍵回全部筆記。
+// 修改摘要：第四輪：預設最近更新；工具列三場快捷演出 chip；最近演出三大區可收合（記在 localStorage）並加橘色區隔；演出清單改成搜尋＋即將演出＋依年份收合、在固定高度內捲動。第三輪：分類清單式篩選（手機底部抽屜／桌機漏斗 popover，演出筆記可展開各場）、預設全部＋最近演出三區且每場一組加場次小標題、工具列顯示目前分類並可一鍵回全部筆記。
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useOptimistic, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useMemo, useOptimistic, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import { createIdea, setIdeaArchived, updateIdea } from "@/app/(app)/ideas/actions";
 import {
   IconCheck, IconChevron, IconClose, IconEdit, IconFilter, IconGrid, IconList, IconPlus, IconSearch, IconSort,
@@ -16,6 +16,7 @@ import {
   DEFAULT_NOTE_SORT,
   EXTRA_NOTE_CATEGORIES,
   groupNotesByNearestShow,
+  groupShowPicker,
   ideasHref,
   matchesNoteQuery,
   noteCategory,
@@ -31,6 +32,7 @@ import {
   type NoteCategory,
   type NoteFilter,
   type NoteSort,
+  type QuickShow,
   type ShowOption,
 } from "@/lib/note-filter";
 import type { ShowSeries } from "@/lib/shows";
@@ -74,6 +76,37 @@ function readViewMode(): ViewMode {
 }
 
 const getServerViewMode = (): ViewMode => "cards";
+
+// 「最近演出」三大區的收合狀態：存成收合中的區塊 key 陣列（JSON），沒存過＝全部展開。
+const SECTIONS_STORAGE_KEY = "jk_notes_collapsed_sections";
+const sectionListeners = new Set<() => void>();
+function subscribeSections(cb: () => void) {
+  sectionListeners.add(cb);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === SECTIONS_STORAGE_KEY) cb();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    sectionListeners.delete(cb);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+function readSections(): string {
+  try {
+    return window.localStorage.getItem(SECTIONS_STORAGE_KEY) ?? "[]";
+  } catch {
+    return "[]";
+  }
+}
+const getServerSections = () => "[]";
+function parseCollapsed(raw: string): Set<string> {
+  try {
+    const v: unknown = JSON.parse(raw);
+    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
 
 type Patch =
   | { kind: "add"; note: NoteCardItem }
@@ -131,6 +164,7 @@ export default function NotesBoard(props: {
   showMetaById: Record<string, { name: string; performanceDate: string | null; series: ShowSeries }>;
   options: { categories: CategoryOption[]; shows: ShowOption[] };
   counts: { all: number; archived: number };
+  quickShows: QuickShow[];
   today: string;
   archived: boolean;
   filter: NoteFilter | null;
@@ -146,6 +180,19 @@ export default function NotesBoard(props: {
   const [query, setQuery] = useState(props.initialQuery);
   const [sort, setSort] = useState<NoteSort>(props.initialSort);
   const viewMode = useSyncExternalStore(subscribeViewMode, readViewMode, getServerViewMode);
+  const collapsedRaw = useSyncExternalStore(subscribeSections, readSections, getServerSections);
+  const collapsed = useMemo(() => parseCollapsed(collapsedRaw), [collapsedRaw]);
+  const toggleSection = (key: string) => {
+    const next = new Set(collapsed);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    try {
+      window.localStorage.setItem(SECTIONS_STORAGE_KEY, JSON.stringify([...next]));
+    } catch {
+      // ignore
+    }
+    for (const cb of sectionListeners) cb();
+  };
   const [filterOpen, setFilterOpen] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -364,6 +411,30 @@ export default function NotesBoard(props: {
             </Link>
           ) : null}
         </div>
+        {props.quickShows.length > 0 && !props.archived ? (
+          <nav className="notes-quick" aria-label="即將演出的快捷篩選">
+            {props.quickShows.map((s) => {
+              const on = props.filter?.kind === "show" && props.filter.showId === s.id;
+              const dateText = s.label.slice(0, s.label.indexOf(" "));
+              const nameText = s.label.slice(s.label.indexOf(" ") + 1);
+              return (
+                <Link
+                  key={s.id}
+                  href={on ? ideasHref({ sort, q: query }) : ideasHref({ filter: { kind: "show", showId: s.id }, sort, q: query })}
+                  replace
+                  scroll={false}
+                  className={`notes-quick-chip${on ? " on" : ""}`}
+                  aria-current={on ? "true" : undefined}
+                  aria-label={on ? `取消篩選：${s.performanceDate} ${s.name}` : `只看 ${s.performanceDate} ${s.name} 的筆記`}
+                  title={`${s.performanceDate} ${s.name}`}
+                >
+                  <b>{dateText}</b>
+                  <span>{nameText}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        ) : null}
         <div className="notes-toolbar-actions">
           <div className="notes-filter-anchor">
             <button
@@ -386,6 +457,7 @@ export default function NotesBoard(props: {
                 query={query}
                 counts={props.counts}
                 options={props.options}
+                today={props.today}
                 onClose={() => setFilterOpen(false)}
               />
             ) : null}
@@ -472,22 +544,40 @@ export default function NotesBoard(props: {
       ) : nearestSections ? (
         <div className="notes-sections" data-sort="nearest_show">
           {nearestSections.map((sec) => (
-            <section key={sec.key} className="notes-group" data-section={sec.key} aria-label={sec.title}>
-              {/* 只有「其他筆記」一區（例如篩看笑營運）時，區塊標題多餘就不顯示 */}
+            <section
+              key={sec.key}
+              className={`notes-group notes-section${collapsed.has(sec.key) ? " collapsed" : ""}`}
+              data-section={sec.key}
+              aria-label={sec.title}
+            >
+              {/* 只有「其他筆記」一區（例如篩看笑營運）時，區塊標題多餘就不顯示、也不能收合 */}
               {sec.key === "others" && nearestSections.length === 1 ? null : (
-                <div className="notes-group-head">
-                  <h2>{sec.title}</h2>
-                  <span>{sec.count} 則</span>
+                <h2 className="notes-section-title">
+                  <button
+                    type="button"
+                    className="notes-section-head"
+                    aria-expanded={!collapsed.has(sec.key)}
+                    aria-controls={`notes-sec-${sec.key}`}
+                    onClick={() => toggleSection(sec.key)}
+                  >
+                    <IconChevron className="notes-section-chev" />
+                    <span className="notes-section-name">{sec.title}</span>
+                    <span className="notes-section-count">{sec.count} 則</span>
+                  </button>
+                </h2>
+              )}
+              {collapsed.has(sec.key) && !(sec.key === "others" && nearestSections.length === 1) ? null : (
+                <div className="notes-section-body" id={`notes-sec-${sec.key}`}>
+                  {sec.groups.length > 0
+                    ? sec.groups.map((g) => (
+                        <div key={g.showId} className="notes-show-group" data-show-id={g.showId}>
+                          <ShowGroupHead group={g} />
+                          {renderCollection(g.notes, true)}
+                        </div>
+                      ))
+                    : renderCollection(sec.notes)}
                 </div>
               )}
-              {sec.groups.length > 0
-                ? sec.groups.map((g) => (
-                    <div key={g.showId} className="notes-show-group" data-show-id={g.showId}>
-                      <ShowGroupHead group={g} />
-                      {renderCollection(g.notes, true)}
-                    </div>
-                  ))
-                : renderCollection(sec.notes)}
             </section>
           ))}
         </div>
@@ -643,9 +733,11 @@ function NoteFilterMenu(props: {
   query: string;
   counts: { all: number; archived: number };
   options: { categories: CategoryOption[]; shows: ShowOption[] };
+  today: string;
   onClose: () => void;
 }) {
   useEscapeClose(true, props.onClose);
+  const [showQuery, setShowQuery] = useState("");
   const f = props.archived ? null : props.filter;
   const selectedCategory: NoteCategory | null = f?.kind === "category" ? f.category : null;
   const selectedShow = f?.kind === "show" ? f.showId : null;
@@ -655,6 +747,7 @@ function NoteFilterMenu(props: {
 
   const row = (o: { href: string; on: boolean; label: string; count: number; className?: string; sub?: string }) => (
     <Link
+      key={o.href}
       href={o.href}
       replace
       scroll={false}
@@ -695,22 +788,23 @@ function NoteFilterMenu(props: {
             {row({ href: href({ kind: "category", category: SHOW_NOTES }), on: selectedCategory === SHOW_NOTES, label: SHOW_NOTES, count: count(SHOW_NOTES), className: "nf-row-folder" })}
           </div>
           {showsOpen ? (
-            <div className="nf-shows" id="nf-shows" role="group" aria-label="各場演出">
-              {props.options.shows.length === 0 ? (
-                <p className="nf-empty">還沒有掛到演出的筆記</p>
-              ) : (
-                props.options.shows.map((s) =>
-                  row({
-                    href: href({ kind: "show", showId: s.id }),
-                    on: selectedShow === s.id,
-                    label: s.name,
-                    sub: s.performanceDate ? formatMonthDay(s.performanceDate) : "未定日期",
-                    count: s.count,
-                    className: "nf-row-show",
-                  }),
-                )
-              )}
-            </div>
+            <ShowPickerList
+              shows={props.options.shows}
+              today={props.today}
+              query={showQuery}
+              onQuery={setShowQuery}
+              selectedShow={selectedShow}
+              renderRow={(s) =>
+                row({
+                  href: href({ kind: "show", showId: s.id }),
+                  on: selectedShow === s.id,
+                  label: s.name,
+                  sub: s.performanceDate ? formatMonthDay(s.performanceDate) : "未定日期",
+                  count: s.count,
+                  className: "nf-row-show",
+                })
+              }
+            />
           ) : null}
           {row({ href: href({ kind: "category", category: OPS_NOTES }), on: selectedCategory === OPS_NOTES, label: OPS_NOTES, count: count(OPS_NOTES) })}
           {row({ href: href({ kind: "category", category: OTHER_NOTES }), on: selectedCategory === OTHER_NOTES, label: OTHER_NOTES, count: count(OTHER_NOTES) })}
@@ -718,6 +812,97 @@ function NoteFilterMenu(props: {
         </nav>
       </div>
     </>
+  );
+}
+
+/** 篩選清單裡要出現搜尋框的演出數門檻：少於這個數字直接全列，比較清爽。 */
+const SHOW_SEARCH_MIN = 8;
+
+/**
+ * 「演出筆記」展開後的演出清單（演出很多也好找）：
+ * 頂部搜尋框（演出 ≥ 8 場才出現，可打名稱或日期）→「即將演出」→ 已演完依年份分組，年份可收合（預設只展開最新一年與選中那場的年份）。
+ * 整個清單在固定高度內自己捲動，手機抽屜不會被拉長。
+ */
+function ShowPickerList(props: {
+  shows: ShowOption[];
+  today: string;
+  query: string;
+  onQuery: (q: string) => void;
+  selectedShow: string | null;
+  renderRow: (s: ShowOption) => ReactNode;
+}) {
+  const groups = useMemo(() => groupShowPicker(props.shows, props.today, props.query), [props.shows, props.today, props.query]);
+  const searching = props.query.trim().length > 0;
+  const selectedYear = useMemo(() => {
+    const s = props.shows.find((x) => x.id === props.selectedShow);
+    if (!s || (s.performanceDate && s.performanceDate >= props.today)) return null;
+    return s.performanceDate ? s.performanceDate.slice(0, 4) : "未定日期";
+  }, [props.shows, props.selectedShow, props.today]);
+  const [openYears, setOpenYears] = useState<Set<string>>(() => {
+    const all = groupShowPicker(props.shows, props.today);
+    const init = new Set<string>();
+    if (all.years[0]) init.add(all.years[0].year);
+    if (selectedYear) init.add(selectedYear);
+    return init;
+  });
+  const toggleYear = (y: string) =>
+    setOpenYears((prev) => {
+      const next = new Set(prev);
+      if (next.has(y)) next.delete(y);
+      else next.add(y);
+      return next;
+    });
+
+  return (
+    <div className="nf-shows" id="nf-shows" role="group" aria-label="各場演出">
+      {props.shows.length >= SHOW_SEARCH_MIN ? (
+        <div className="nf-search">
+          <IconSearch className="nf-search-icon" />
+          <input
+            type="search"
+            value={props.query}
+            onChange={(e) => props.onQuery(e.target.value)}
+            placeholder={`搜尋 ${props.shows.length} 場演出（名稱或日期）`}
+            aria-label="搜尋演出"
+          />
+        </div>
+      ) : null}
+      <div className="nf-shows-scroll">
+        {props.shows.length === 0 ? (
+          <p className="nf-empty">還沒有掛到演出的筆記</p>
+        ) : groups.total === 0 ? (
+          <p className="nf-empty">找不到符合「{props.query.trim()}」的演出</p>
+        ) : (
+          <>
+            {groups.upcoming.length > 0 ? (
+              <div className="nf-year" data-year="upcoming">
+                <p className="nf-year-label">即將演出</p>
+                {groups.upcoming.map(props.renderRow)}
+              </div>
+            ) : null}
+            {groups.years.map((y) => {
+              const open = searching || openYears.has(y.year);
+              return (
+                <div key={y.year} className={`nf-year${open ? " open" : ""}`} data-year={y.year}>
+                  <button
+                    type="button"
+                    className="nf-year-toggle"
+                    aria-expanded={open}
+                    onClick={() => toggleYear(y.year)}
+                    disabled={searching}
+                  >
+                    <IconChevron />
+                    <span>{y.year === "未定日期" ? y.year : `${y.year} 年`}</span>
+                    <em>{y.shows.length} 場</em>
+                  </button>
+                  {open ? y.shows.map(props.renderRow) : null}
+                </div>
+              );
+            })}
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 

@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 08:40（台北時間）
+// 最後更新：2026-12-14 09:10（台北時間）
 // 誰幫忙的：OpenBot／Claude Opus 5.5
-// 修改摘要：第三輪：分類只剩「演出筆記／看笑營運／未分類筆記」、拿掉未關聯演出、預設排序改最近演出（尚未演出→其他筆記→已演完）並依場次分組、網址參數簡化與舊參數相容。
+// 修改摘要：第四輪：預設排序改回最近更新；新增演出清單分組（即將演出＋依年份、可搜尋）與工具列三場快捷演出。第三輪：分類只剩「演出筆記／看笑營運／未分類筆記」、拿掉未關聯演出、預設排序改最近演出（尚未演出→其他筆記→已演完）並依場次分組、網址參數簡化與舊參數相容。
 //
 // 筆記的分類、篩選、排序與卡片摘要（change notes-claude-tools-and-filter；spec idea-library、claude-ticket-tools）。
 // 分類只有三個：有掛演出＝演出筆記；沒掛演出且 category＝看笑營運＝看笑營運；其餘一律＝未分類筆記。
@@ -110,10 +110,10 @@ export function noteFilterLabel(filter: NoteFilter | null, showNames: ReadonlyMa
 }
 
 export type NoteSort = "nearest_show" | "updated_desc" | "created_desc" | "created_asc";
-export const DEFAULT_NOTE_SORT: NoteSort = "nearest_show";
+export const DEFAULT_NOTE_SORT: NoteSort = "updated_desc";
 export const NOTE_SORT_OPTIONS: readonly { value: NoteSort; label: string }[] = [
-  { value: "nearest_show", label: "最近演出" },
   { value: "updated_desc", label: "最近更新" },
+  { value: "nearest_show", label: "最近演出" },
   { value: "created_desc", label: "建立時間（新→舊）" },
   { value: "created_asc", label: "建立時間（舊→新）" },
 ];
@@ -205,6 +205,60 @@ export function groupNotesByNearestShow<T extends NearestNote>(notes: T[], today
   return sections.filter((s) => s.count > 0);
 }
 
+export type ShowPickerYear = { year: string; shows: ShowOption[] };
+export type ShowPickerGroups = { upcoming: ShowOption[]; years: ShowPickerYear[]; total: number };
+
+/**
+ * 篩選清單裡「演出筆記」展開後的分組（演出很多時也好找）：
+ * 即將演出（今天以後，日期近的在前）＋已演完依年份分組（新年份在前、組內新的在前；沒日期的歸「未定日期」放最後）。
+ * query 有字時只留名稱或日期（M/D、YYYY-MM-DD）含那些字的場次，多個關鍵字要全部命中。
+ */
+export function groupShowPicker(shows: ShowOption[], today: string, query = ""): ShowPickerGroups {
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = (s: ShowOption) => {
+    if (tokens.length === 0) return true;
+    const md = s.performanceDate ? `${Number(s.performanceDate.slice(5, 7))}/${Number(s.performanceDate.slice(8, 10))}` : "";
+    const hay = `${s.name} ${s.performanceDate ?? ""} ${md}`.toLowerCase();
+    return tokens.every((t) => hay.includes(t));
+  };
+  const list = shows.filter(hit);
+  const upcoming = list
+    .filter((s) => s.performanceDate && s.performanceDate >= today)
+    .sort((a, b) => a.performanceDate!.localeCompare(b.performanceDate!) || a.name.localeCompare(b.name, "zh-Hant"));
+  const byYear = new Map<string, ShowOption[]>();
+  for (const s of list) {
+    if (s.performanceDate && s.performanceDate >= today) continue;
+    const y = s.performanceDate ? s.performanceDate.slice(0, 4) : "未定日期";
+    byYear.set(y, [...(byYear.get(y) ?? []), s]);
+  }
+  const years = [...byYear]
+    .sort(([a], [b]) => (a === "未定日期" ? 1 : b === "未定日期" ? -1 : b.localeCompare(a)))
+    .map(([year, ss]) => ({ year, shows: ss.sort(compareShowNewestFirst) }));
+  return { upcoming, years, total: list.length };
+}
+
+export type QuickShow = { id: string; name: string; performanceDate: string; label: string };
+
+/** 演出名稱的精簡版（快捷按鈕用）：拿掉開頭的【…】標記與多餘空白，例如「【假資料】看我笑話 12 月場」→「看我笑話 12 月場」。 */
+export function shortShowName(name: string): string {
+  const s = name.replace(/^(\s*【[^】]*】)+/, "").replace(/\s+/g, " ").trim();
+  return s || name.trim();
+}
+
+/** 工具列快捷：今天（台北）以後日期最近的三場演出；不足三場就只回現有的。 */
+export function quickUpcomingShows(shows: Pick<Show, "id" | "name" | "performanceDate">[], today: string, n = 3): QuickShow[] {
+  return shows
+    .filter((s): s is typeof s & { performanceDate: string } => !!s.performanceDate && s.performanceDate >= today)
+    .sort((a, b) => a.performanceDate.localeCompare(b.performanceDate) || a.name.localeCompare(b.name, "zh-Hant"))
+    .slice(0, n)
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      performanceDate: s.performanceDate,
+      label: `${Number(s.performanceDate.slice(5, 7))}/${Number(s.performanceDate.slice(8, 10))} ${shortShowName(s.name)}`,
+    }));
+}
+
 /** 搜尋筆記標題與內文：以空白切分多關鍵字，不分大小寫，全部命中才符合。 */
 export function matchesNoteQuery(text: string, query: string): boolean {
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -260,7 +314,7 @@ export function parseNoteCard(text: string): NoteCardPreview {
   };
 }
 
-/** 筆記頁網址：cat（演出筆記｜看笑營運｜未分類筆記）或 show（演出 id）、archived=1、sort（預設最近演出不寫）、q。 */
+/** 筆記頁網址：cat（演出筆記｜看笑營運｜未分類筆記）或 show（演出 id）、archived=1、sort（預設最近更新不寫）、q。 */
 export function ideasHref(o: { archived?: boolean; filter?: NoteFilter | null; sort?: NoteSort; q?: string } = {}): string {
   const q = new URLSearchParams();
   if (o.filter?.kind === "show") q.set("show", o.filter.showId);

@@ -1,6 +1,6 @@
-/* 最後更新：2026-12-14 09:30（台北時間）
+/* 最後更新：2026-12-14 09:50（台北時間）
    誰幫忙的：OpenBot／Claude Opus 5.5
-   修改摘要：筆記頁第三輪：分類清單篩選（手機底部抽屜、桌機漏斗 popover）、工具列目前分類與回全部筆記、最近演出每場群組小標題；只用既有變數。 */
+   修改摘要：筆記頁第四輪：最近演出三大區可收合的橘色標題列、場次小標題降一級、卡片一律左→右格狀、工具列三場快捷 chip、演出清單搜尋與年份收合（固定高度捲動）；只用既有變數。 */
 /* 視覺：Soft UI，2026-11-12 改版（openspec change soft-ui-orange）。
    象牙白底；卡片微微浮起、沒有外框；按鈕是膠囊形；輸入類元件往內凹。
    強調色只有橘色：「下一場」大卡、主要按鈕與＋、目前分頁、選取狀態、急件日期、勾選框、進度條、圖表主要系列。 */
@@ -950,11 +950,60 @@ html:has(.show-modal), body:has(.show-modal), html:has(.note-detail-sheet), body
 .notes-show-date { flex: none; color: var(--brand-deep); font-variant-numeric: tabular-nums; }
 .notes-show-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notes-show-count { flex: none; margin-left: auto; font-size: var(--fs-secondary); font-weight: 500; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-/* 場次群組內改用由左到右的格狀排列：每場筆記不多，欄式瀑布流會把同場全塞進第一欄，格狀也讓閱讀順序固定左→右。 */
-.notes-show-group .note-masonry { column-count: initial; display: grid; grid-template-columns: 1fr; gap: 12px; align-items: start; }
-.notes-show-group .note-masonry .note-card { margin-bottom: 0; }
-@media (min-width: 360px) { .notes-show-group .note-masonry { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (min-width: 900px) { .notes-show-group .note-masonry { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; } }
+/* 「最近演出」排序時卡片一律由左到右的格狀排列（場次群組與其他筆記都一樣），閱讀順序固定左→右；欄式瀑布流在筆數少時會把卡片全塞進第一欄。 */
+.notes-sections .note-masonry { column-count: initial; display: grid; grid-template-columns: 1fr; gap: 12px; align-items: start; }
+.notes-sections .note-masonry .note-card { margin-bottom: 0; }
+@media (min-width: 360px) { .notes-sections .note-masonry { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 900px) { .notes-sections .note-masonry { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; } }
 /* 手機工具列：沒篩選時狀態文字與按鈕同一列（文字太長就截斷）；有篩選時狀態自成一列，放得下「回全部筆記」。 */
 .notes-status { flex: 1 1 0; white-space: nowrap; }
 .notes-toolbar:has(.notes-reset) .notes-status { flex-basis: 100%; }
+
+/* 筆記頁第四輪（J-22）：最近演出三大區、快捷演出 chip、演出清單擴充。只用既有 Soft UI 變數。 */
+.notes-sections { gap: 22px; }
+.notes-section { gap: 12px; }
+.notes-section-title { margin: 0; }
+.notes-section-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 50px; padding: 10px 14px 10px 16px; border: 0; border-radius: 16px; background: var(--brand-4); color: var(--brand-deep); box-shadow: inset 4px 0 0 var(--brand); font-size: var(--fs-title); font-weight: 700; text-align: left; cursor: pointer; }
+.notes-section-head:hover { background: var(--brand-3); }
+.notes-section-head:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.notes-section-chev { flex: none; width: 18px; height: 18px; transition: transform .15s ease; }
+.notes-section-head[aria-expanded="true"] .notes-section-chev { transform: rotate(90deg); }
+.notes-section-name { min-width: 0; letter-spacing: .02em; }
+.notes-section-count { flex: none; margin-left: auto; padding: 2px 10px; border-radius: 999px; background: var(--surface); font-size: var(--fs-secondary); font-weight: 700; font-variant-numeric: tabular-nums; }
+.notes-section-body { display: flex; flex-direction: column; gap: 14px; }
+.notes-show-group { gap: 8px; }
+.notes-show-group + .notes-show-group { margin-top: 2px; }
+.notes-show-head { font-size: var(--fs-secondary); color: var(--ink-2); padding: 0 6px; }
+.notes-show-date { color: var(--brand-deep); }
+
+.notes-quick { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 4px 2px; }
+.notes-quick::-webkit-scrollbar { display: none; }
+.notes-quick-chip { flex: none; display: inline-flex; align-items: center; gap: 5px; max-width: 190px; min-height: 34px; padding: 4px 12px; border-radius: 999px; background: var(--surface); box-shadow: var(--raise-sm); color: var(--ink-2); font-size: var(--fs-secondary); font-weight: 500; text-decoration: none; white-space: nowrap; }
+.notes-quick-chip b { flex: none; color: var(--brand-deep); font-weight: 700; font-variant-numeric: tabular-nums; }
+.notes-quick-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.notes-quick-chip:hover { color: var(--ink); }
+.notes-quick-chip.on { background: var(--brand); color: #fff; box-shadow: 0 6px 12px -6px rgba(221,90,28,.6); font-weight: 700; }
+.notes-quick-chip.on b { color: #fff; }
+.notes-toolbar-actions { order: 2; }
+@media (max-width: 899px) {
+  .notes-quick { order: 3; flex: 1 1 100%; }
+  .notes-quick-chip { max-width: 150px; }
+}
+@media (min-width: 900px) {
+  .notes-quick { flex: 0 1 auto; margin-left: auto; }
+  .notes-quick + .notes-toolbar-actions { margin-left: 0; }
+}
+
+.nf-search { display: flex; align-items: center; gap: 6px; margin: 2px 0 6px; padding: 0 10px; min-height: 40px; border-radius: 12px; background: var(--surface-2); box-shadow: var(--press); }
+.nf-search:focus-within { outline: 2px solid var(--brand); background: var(--surface); }
+.nf-search-icon { flex: none; width: 15px; height: 15px; color: var(--ink-3); }
+.nf-search input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 8px 0; font-size: var(--fs-input); outline: none; }
+.nf-shows-scroll { display: flex; flex-direction: column; gap: 2px; max-height: min(42dvh, 360px); overflow-y: auto; overscroll-behavior: contain; }
+.nf-year { display: flex; flex-direction: column; gap: 2px; }
+.nf-year-label { margin: 6px 0 2px; padding: 0 10px; font-size: var(--fs-secondary); font-weight: 700; color: var(--brand-deep); }
+.nf-year-toggle { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 38px; padding: 4px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-2); font-size: var(--fs-secondary); font-weight: 700; text-align: left; }
+.nf-year-toggle:hover:not(:disabled) { background: var(--surface-2); }
+.nf-year-toggle:disabled { cursor: default; }
+.nf-year-toggle svg { width: 14px; height: 14px; transition: transform .15s ease; }
+.nf-year.open .nf-year-toggle svg { transform: rotate(90deg); }
+.nf-year-toggle em { margin-left: auto; font-style: normal; font-weight: 500; color: var(--ink-3); }

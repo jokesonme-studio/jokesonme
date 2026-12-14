@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 08:50（台北時間）
+// 最後更新：2026-12-14 09:15（台北時間）
 // 誰幫忙的：OpenBot／Claude Opus 5.5
-// 修改摘要：第三輪：測試改成三分類（演出筆記／看笑營運／未分類筆記）、舊參數相容導向、最近演出三區（尚未演出→其他筆記→已演完）依場次分組。
+// 修改摘要：第四輪：預設排序改回最近更新，補演出清單分組（即將演出＋年份＋搜尋）與三場快捷演出測試。第三輪：測試改成三分類（演出筆記／看笑營運／未分類筆記）、舊參數相容導向、最近演出三區（尚未演出→其他筆記→已演完）依場次分組。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -18,6 +18,9 @@ import {
   noteFilterOptions,
   parseCategoryInput,
   parseNoteCard,
+  groupShowPicker,
+  quickUpcomingShows,
+  shortShowName,
   parseNoteFilter,
   parseNoteSort,
   resolveShow,
@@ -111,10 +114,10 @@ test("篩選名稱：全部筆記、三分類、場次名與找不到時防呆�
   assert.equal(noteFilterLabel({ kind: "show", showId: "s-gone" }, names), "這場演出");
 });
 
-test("筆記頁網址：預設（全部＋最近演出）不帶參數；cat 用演出筆記／看笑營運／未分類筆記；來回一致", () => {
+test("筆記頁網址：預設（全部＋最近更新）不帶參數；cat 用演出筆記／看笑營運／未分類筆記；來回一致", () => {
   assert.equal(ideasHref(), "/ideas");
-  assert.equal(ideasHref({ sort: "nearest_show" }), "/ideas");
-  assert.equal(ideasHref({ sort: "updated_desc" }), "/ideas?sort=updated_desc");
+  assert.equal(ideasHref({ sort: "updated_desc" }), "/ideas");
+  assert.equal(ideasHref({ sort: "nearest_show" }), "/ideas?sort=nearest_show");
   assert.equal(ideasHref({ filter: { kind: "category", category: "未分類筆記" } }), `/ideas?cat=${encodeURIComponent("未分類筆記")}`);
   assert.equal(ideasHref({ filter: { kind: "show", showId: "s-nov" } }), "/ideas?show=s-nov");
   assert.equal(ideasHref({ archived: true }), "/ideas?archived=1");
@@ -136,7 +139,7 @@ test("舊網址安全導回：v=、pick=、舊 cat 值、看不懂的參數都�
   const n = (sp: Record<string, string | string[]>) => normalizeIdeasParams(sp).redirectTo;
   assert.equal(n({}), null);
   assert.equal(n({ v: "inbox" }), "/ideas");
-  assert.equal(n({ v: "all", sort: "nearest_show" }), "/ideas");
+  assert.equal(n({ v: "all", sort: "nearest_show" }), "/ideas?sort=nearest_show");
   assert.equal(n({ v: "archived" }), "/ideas?archived=1");
   assert.equal(n({ v: "archived", show: "s-nov" }), "/ideas?show=s-nov&archived=1");
   assert.equal(n({ cat: "未分演出" }), `/ideas?cat=${encodeURIComponent("未分類筆記")}`);
@@ -144,7 +147,8 @@ test("舊網址安全導回：v=、pick=、舊 cat 值、看不懂的參數都�
   assert.equal(n({ cat: "廠商資訊" }), "/ideas");
   assert.equal(n({ pick: "shows" }), "/ideas");
   assert.equal(n({ sort: "weird" }), "/ideas");
-  assert.equal(n({ sort: "nearest_show" }), "/ideas");
+  assert.equal(n({ sort: "nearest_show" }), null);
+  assert.equal(n({ sort: "updated_desc" }), "/ideas");
   assert.equal(n({ cat: "其他" }), `/ideas?cat=${encodeURIComponent("未分類筆記")}`);
   assert.equal(n({ cat: "看笑營運" }), null);
   assert.equal(n({ cat: "未分類筆記" }), null);
@@ -160,9 +164,9 @@ test("排序：最近更新、建立時間新→舊、建立時間舊→新", ()
     { id: "newest", createdAt: "2026-12-08T00:00:00Z", updatedAt: "2026-12-08T00:00:00Z" },
     { id: "mid", createdAt: "2026-12-05T00:00:00Z", updatedAt: "2026-12-06T00:00:00Z" },
   ];
-  assert.equal(parseNoteSort(undefined), "nearest_show"); // 預設最近演出
-  assert.equal(parseNoteSort("updated_desc"), "updated_desc");
-  assert.equal(parseNoteSort("weird"), "nearest_show");
+  assert.equal(parseNoteSort(undefined), "updated_desc"); // 預設最近更新（第四輪改回）
+  assert.equal(parseNoteSort("nearest_show"), "nearest_show");
+  assert.equal(parseNoteSort("weird"), "updated_desc");
   assert.deepEqual(ids(sortNotes(items, "updated_desc")), ["old-edited", "newest", "mid"]);
   assert.deepEqual(ids(sortNotes(items, "created_desc")), ["newest", "mid", "old-edited"]);
   assert.deepEqual(ids(sortNotes(items, "created_asc")), ["old-edited", "mid", "newest"]);
@@ -202,6 +206,40 @@ test("最近演出三區：① 尚未演出由近到遠 ② 其他筆記依最�
   const single = groupNotesByNearestShow([items[3], items[4]], "2026-12-14");
   assert.deepEqual(single.map((s) => [s.key, s.groups.length, ids(s.groups[0].notes)]), [["upcoming", 1, ["up-near-new", "up-near-old"]]]);
   assert.deepEqual(groupNotesByNearestShow([], "2026-12-14"), []);
+});
+
+test("演出清單分組：即將演出近的在前、已演完依年份（新年份在前）、沒日期放未定日期；可用名稱或日期搜尋", () => {
+  const o = (id: string, name: string, performanceDate: string | null) => ({ id, name, performanceDate, series: "看我笑話" as const, count: 1 });
+  const list = [
+    o("a", "2025 春季場", "2025-04-01"), o("b", "跨年專場", "2026-12-31"), o("c", "12 月場", "2026-12-20"),
+    o("d", "11 月場", "2026-11-22"), o("e", "2025 冬季場", "2025-12-01"), o("f", "神秘場", null), o("g", "今天場", "2026-12-14"),
+  ];
+  const g = groupShowPicker(list, "2026-12-14");
+  assert.deepEqual(g.upcoming.map((s) => s.id), ["g", "c", "b"]);
+  assert.deepEqual(g.years.map((y) => [y.year, y.shows.map((s) => s.id)]), [["2026", ["d"]], ["2025", ["e", "a"]], ["未定日期", ["f"]]]);
+  assert.equal(g.total, 7);
+  assert.deepEqual(groupShowPicker(list, "2026-12-14", "2025").years.map((y) => y.year), ["2025"]);
+  assert.deepEqual(groupShowPicker(list, "2026-12-14", "12/20").upcoming.map((s) => s.id), ["c"]);
+  assert.deepEqual(groupShowPicker(list, "2026-12-14", "冬季 2025").total, 1);
+  assert.equal(groupShowPicker(list, "2026-12-14", "沒有這場").total, 0);
+});
+
+test("工具列快捷：今天以後最近三場、名稱去掉【】標記、不足三場就只回現有的", () => {
+  const shows = [
+    { id: "past", name: "11 月場", performanceDate: "2026-11-22" },
+    { id: "far", name: "【假資料】2027 春季巡迴", performanceDate: "2027-03-14" },
+    { id: "jan", name: "看我笑話 1 月場", performanceDate: "2027-01-24" },
+    { id: "nye", name: "【假資料】跨年專場", performanceDate: "2026-12-31" },
+    { id: "today", name: "今天場", performanceDate: "2026-12-14" },
+    { id: "nodate", name: "未定", performanceDate: null },
+  ];
+  assert.deepEqual(quickUpcomingShows(shows, "2026-12-14").map((s) => [s.id, s.label]), [
+    ["today", "12/14 今天場"], ["nye", "12/31 跨年專場"], ["jan", "1/24 看我笑話 1 月場"],
+  ]);
+  assert.deepEqual(quickUpcomingShows(shows, "2027-02-01").map((s) => s.id), ["far"]);
+  assert.deepEqual(quickUpcomingShows(shows, "2028-01-01"), []);
+  assert.equal(shortShowName("【假資料】【測試】 看我笑話  12 月場"), "看我笑話 12 月場");
+  assert.equal(shortShowName("【只有標記】"), "【只有標記】");
 });
 
 test("搜尋：多關鍵字不分大小寫、空白不濾", () => {
