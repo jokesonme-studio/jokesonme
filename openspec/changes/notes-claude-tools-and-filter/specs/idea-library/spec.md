@@ -1,7 +1,7 @@
 <!--
-最後更新：2026-12-14 17:10（台北時間）
+最後更新：2026-12-14 15:55（台北時間）
 誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
-修改摘要：整份改寫成第八輪＋審查補修＋自訂分類的行為：分類（含自訂分類與新增入口）、篩選與排序、詳情與編輯、自動儲存、/api/notes/autosave 的 400／401／403／404／409 規則；取代第二～三輪的「演出場次」彈窗需求。
+修改摘要：第十輪：新增「Keep-style note screen」（點開預設閱讀、點內文就地編輯、底部純 icon 列與分類 icon 抽屜、visualViewport 鍵盤浮動），詳情／表單相關敘述改成同一個筆記畫面。前一版：第八輪＋審查補修＋自訂分類（分類、篩選與排序、自動儲存、/api/notes/autosave 規則）。
 -->
 ## ADDED Requirements
 
@@ -17,7 +17,7 @@ Every note SHALL belong to exactly one category: 「演出筆記」 when it is o
 ---
 ### Requirement: Custom note categories
 
-Any member with notes access SHALL be able to add a category from the category list of the note form (「＋ 新增分類」). The name SHALL be trimmed, SHALL be 1 to 20 characters without line breaks, and SHALL NOT be one of the reserved names 演出筆記, 未分類筆記, 全部, 全部筆記, 已封存, 未分演出, 其他, 其他筆記, 看我笑話, 現代問題維修中心, 專場; the database SHALL enforce the same rules and the uniqueness of names. When the name already exists the existing category SHALL simply be chosen. A newly added category SHALL be applied to the note being edited at once (and saved by autosave), and SHALL stay in the form's category list and the filter list even while it has no notes. Categories SHALL NOT be renamed or deleted in this change. Every new category SHALL be recorded in the audit log with its creator.
+Any member with notes access SHALL be able to add a category from the category drawer of the note screen (「＋ 新增分類」). The name SHALL be trimmed, SHALL be 1 to 20 characters without line breaks, and SHALL NOT be one of the reserved names 演出筆記, 未分類筆記, 全部, 全部筆記, 已封存, 未分演出, 其他, 其他筆記, 看我笑話, 現代問題維修中心, 專場; the database SHALL enforce the same rules and the uniqueness of names. When the name already exists the existing category SHALL simply be chosen. A newly added category SHALL be applied to the note being edited at once (and saved by autosave), and SHALL stay in the category drawer and the filter list even while it has no notes. Categories SHALL NOT be renamed or deleted in this change. Every new category SHALL be recorded in the audit log with its creator.
 
 ##### Example: adding categories
 
@@ -31,7 +31,7 @@ Any member with notes access SHALL be able to add a category from the category l
 
 #### Scenario: Add a category while writing a note
 
-- **WHEN** a member writing a new note presses 「＋ 新增分類」, types 「募資」 and presses Enter
+- **WHEN** a member writing a new note taps the category icon, presses 「＋ 新增分類」, types 「募資」 and presses Enter
 - **THEN** 募資 is selected for this note, the note is saved under 募資, and 募資 appears in the filter list
 
 ---
@@ -50,9 +50,36 @@ The notes page SHALL offer one filter list: 全部筆記, 演出筆記 (expandab
 - **THEN** the page redirects to `/ideas`
 
 ---
+### Requirement: Keep-style note screen
+
+Opening a note SHALL use one screen modelled on Google Keep, keeping the site's light orange look: full screen on phones and a centred window on desktop, with the same behaviour on both. The top bar SHALL hold only icons: a back arrow (← saves at once and closes; Esc does the same) and an archive icon (restore for archived notes), plus a quiet autosave status (儲存中…／已儲存／離線，稍後重試). The rest of the screen SHALL be the note itself.
+
+- Opening an existing, non-archived note SHALL show it for reading: Markdown rendered, links clickable, no keyboard raised.
+- Tapping or clicking any text that is not a link SHALL switch to editing in place, without a separate edit button or page: a title field and a body field in the same type sizes as when reading, focused with the caret at the tapped character, and the tapped line kept at the same height on screen. Tapping a link SHALL open the link and stay in reading.
+- 「＋」 SHALL open a new note already editing with the title focused. An archived note SHALL open read-only; tapping its text SHALL NOT edit.
+- The bottom bar SHALL hold icon-only buttons (each with `aria-label` and `title`, at least 44×44 px): a category icon, a small chip naming the current category or show, a quiet created／edited time, a character count above 3,500 characters, and ⋮ (author and times, 完成編輯 back to reading, archive). The category list SHALL NOT stay on screen: the category icon (or the chip) SHALL open a drawer (bottom sheet on phones, small window on desktop) with 演出筆記 (this year's shows and an other-years dialog), 看笑營運, every custom category, 未分類筆記 and 「＋ 新增分類」; a choice SHALL apply and autosave at once.
+- The screen SHALL follow `window.visualViewport` (`resize` and `scroll`), sizing itself to the visible area, so when the on-screen keyboard opens the top bar stays at the top, the note scrolls in between with the caret line kept visible, and the bottom bar sits directly above the keyboard. Without `visualViewport` the screen SHALL fall back to the full viewport height.
+- The restored-draft notice, the conflict notice with 「用這裡的內容覆蓋」, the 7-second 「已封存・復原」 bar, focus trapping with an inert background, and the shortcuts N, /, ⌘／Ctrl＋Enter (close) and Esc SHALL keep working.
+
+#### Scenario: Read first, then edit in place
+
+- **WHEN** a member opens 「讓觀眾投票決定結局」 on a phone and taps the word 「投票」 in its body
+- **THEN** the note first shows as rendered text with no keyboard, then the body becomes editable with the caret at 「投票」 on the same line of the screen, and what the member types is saved automatically
+
+#### Scenario: Keyboard does not cover the bottom bar
+
+- **WHEN** a member edits a long note on a phone and the keyboard takes the lower half of the screen
+- **THEN** the bottom icon bar sits right above the keyboard, the line being typed stays visible above it, and the page does not scroll sideways
+
+#### Scenario: Change the category from the bottom bar
+
+- **WHEN** a member reading a note taps the category icon and chooses 看笑營運
+- **THEN** the drawer closes, the chip shows 看笑營運, and the change is saved without entering editing
+
+---
 ### Requirement: Note autosave
 
-Adding and editing a note SHALL save as the member types, with no save button: after a short pause, and immediately when the form closes, the tab is hidden, or the page is left. Only one save SHALL be in flight at a time. Unsaved content SHALL be kept as a draft on the device, per signed-in member, and offered back when the form is opened again. When offline or the server fails temporarily, saving SHALL retry automatically. When the note was changed elsewhere, saving SHALL stop and let the member choose to overwrite. Errors that retrying cannot fix (sign-in expired, the signed-in account changed, no notes access, a show or category that does not exist, an archived or missing note) SHALL stop retrying, show a Chinese message, and keep the draft. Each save SHALL carry the id of the member who opened the form. A new note's id SHALL be generated in the browser so a resent create never makes a second note. Emptying an existing note SHALL NOT save; emptying a new note that was already created and then closing with 完成 SHALL archive it (closing the tab instead keeps the last saved text).
+Adding and editing a note SHALL save as the member types, with no save button: after a short pause, and immediately when the note screen closes, the tab is hidden, or the page is left. Only one save SHALL be in flight at a time. Unsaved content SHALL be kept as a draft on the device, per signed-in member, and offered back when the note is opened again. When offline or the server fails temporarily, saving SHALL retry automatically. When the note was changed elsewhere, saving SHALL stop and let the member choose to overwrite. Errors that retrying cannot fix (sign-in expired, the signed-in account changed, no notes access, a show or category that does not exist, an archived or missing note) SHALL stop retrying, show a Chinese message, and keep the draft. Each save SHALL carry the id of the member who opened the note. A new note's id SHALL be generated in the browser so a resent create never makes a second note. Emptying an existing note SHALL NOT save; emptying a new note that was already created and then closing it (← or Esc) SHALL archive it (closing the tab instead keeps the last saved text).
 
 #### Scenario: Account switched in another tab
 
@@ -95,7 +122,7 @@ Adding and editing a note SHALL save as the member types, with no save button: a
 
 ### Requirement: Idea library page
 
-The platform SHALL provide a notes page labelled 「筆記」 (notes saved from the web, by Claude, or by `/靈感`、`/筆記`、`/note` in LINE) listing every non-archived note by default as cards (or a list), with the filter list, sort, search, and a button to add a note (floating on phones). Opening a card SHALL show the full note with its category or show tag, author, and time, and SHALL offer edit and archive; archived notes SHALL be restorable from 已封存, with undo offered after archiving or restoring. Admin and members SHALL access it; `finance_partner` SHALL NOT. Explanatory copy about the LINE commands SHALL appear only in empty states.
+The platform SHALL provide a notes page labelled 「筆記」 (notes saved from the web, by Claude, or by `/靈感`、`/筆記`、`/note` in LINE) listing every non-archived note by default as cards (or a list), with the filter list, sort, search, and a button to add a note (floating on phones). Opening a card SHALL show the note on the Keep-style note screen (read first, tap the text to edit in place, archive from the top or ⋮); archived notes SHALL be restorable from 已封存, with undo offered after archiving or restoring. Admin and members SHALL access it; `finance_partner` SHALL NOT. Explanatory copy about the LINE commands SHALL appear only in empty states.
 
 #### Scenario: View notes
 
@@ -110,14 +137,14 @@ The platform SHALL provide a notes page labelled 「筆記」 (notes saved from 
 ---
 ### Requirement: Assign idea to a show
 
-The note form SHALL choose where a note belongs from one list: 演出筆記 with a show picker (ledger rows never offered), 看笑營運, each custom category, 未分類筆記, and 「＋ 新增分類」. Choosing a show SHALL clear the category and choosing a category SHALL clear the show. While 演出筆記 is chosen without a show, a new note SHALL be saved as 未分類筆記 and an edited note SHALL keep its previous category until a show is picked. A note that leaves the current filter SHALL disappear from the list immediately and a message SHALL say where it went.
+The category drawer of the note screen SHALL choose where a note belongs from one list: 演出筆記 with a show picker (ledger rows never offered), 看笑營運, each custom category, 未分類筆記, and 「＋ 新增分類」. Choosing a show SHALL clear the category and choosing a category SHALL clear the show. While 演出筆記 is chosen without a show, a new note SHALL be saved as 未分類筆記 and an edited note SHALL keep its previous category until a show is picked. A note that leaves the current filter SHALL disappear from the list immediately and a message SHALL say where it went.
 
 #### Scenario: Assign to November show
 
-- **WHEN** a member edits 「讓觀眾投票決定結局」, chooses 演出筆記 and picks 「第 2 季 11 月號」
+- **WHEN** a member opens 「讓觀眾投票決定結局」, taps the category icon, chooses 演出筆記 and picks 「第 2 季 11 月號」
 - **THEN** the note's tag shows that show and the note appears on that show's page
 
 #### Scenario: Move to a custom category
 
-- **WHEN** a member edits a 演出筆記 note and chooses 募資
+- **WHEN** a member opens a 演出筆記 note, taps the category icon and chooses 募資
 - **THEN** the note leaves the show and is listed under 募資

@@ -1,7 +1,7 @@
 <!--
-最後更新：2026-12-14 17:15（台北時間）
+最後更新：2026-12-14 15:55（台北時間）
 誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
-修改摘要：補上第四～八輪、審查補修與自訂分類的任務；5.1 改成這輪 Node 22 的實際驗證結果。
+修改摘要：新增 3.6（第十輪 Keep 式筆記畫面）；5.1 改成這輪 Node 22 的驗證。
 -->
 ## 1. 純函式
 
@@ -19,6 +19,7 @@
 - [x] 3.3 （第四～七輪）照 design「Notes page」做 Keep 式卡片／列表、篩選清單（演出可展開、其他年份彈窗）、最近演出三區、詳情視窗、表單分類清單；滿足 idea-library「Filter and sort notes」「Idea library page」「Assign idea to a show」。驗證：`note-filter.test.ts`；柏文在預覽確認。
 - [x] 3.4 [after: 3.3] （第八輪）照 design「Autosave」新增 `platform/lib/note-autosave.ts` 與 `/api/notes/autosave`，筆記表單改自動儲存；滿足 idea-library「Note autosave」。驗證：`platform/lib/note-autosave.test.ts`。
 - [x] 3.5 [after: 3.4] （審查補修）照 design「Note autosave API」：請求帶 `userId`、不符回 401；財務夥伴 403；`showId` 必須是演出、23503／23514 轉 400；newId 撞 id 不再 force；已封存回 gone；Content-Type 嚴格比對、沒有 Sec-Fetch-Site 時比對 Origin；500 不透出資料庫錯誤。處理邏輯抽到 `platform/lib/note-autosave-api.ts`。滿足 idea-library「Note autosave API」。驗證：`platform/lib/note-autosave-api.test.ts`、`platform/lib/ideas.test.ts`、`note-autosave.test.ts`（401 停止重試、草稿保留）。
+- [x] 3.6 [after: 4.2] （第十輪）照 idea-library「Keep-style note screen」把詳情視窗與筆記表單合併成 `NoteKeepSheet`：點開預設閱讀、點內文就地切成標題＋內文欄（游標落在點到的字）、底部純 icon 列（分類 icon＋chip 開 `NoteCategoryDrawer`、⋮）、頂部 ← 與封存 icon、`useVisualViewport` 寫 `--vv-top`／`--vv-height` 讓底部列貼在鍵盤上方；拿掉手機選場次二級頁。驗證：預覽站 Playwright 390／1280 實測（含模擬 visualViewport 縮成 420px）；`npm run lint`、`npm run build` 通過。
 
 ## 4. 資料庫與自訂分類
 

@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 15:55（台北時間）
+// 最後更新：2026-12-14 15:50（台北時間）
 // 誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
-// 修改摘要：自訂分類：表單分類清單列出看笑營運與自訂分類、可「＋ 新增分類」並直接套用；篩選清單動態列出所有分類；自動儲存每個請求帶登入者 userId（換帳號回 401 停止重試）。第八輪（依 UX 評估）：新增／編輯改成「打到哪裡、存到哪裡」自動儲存（停頓存、關閉／切分頁立刻存、離線重試、localStorage 草稿還原、兩分頁衝突提示），「取消」改「完成」；封存／還原／儲存統一底部提示條（可復原），新卡片高亮捲到可視；彈窗焦點陷阱＋背景 inert＋關閉還原焦點；手機右下懸浮＋；篩選切換有載入中提示；卡片加淡色相對時間、改成由左到右逐列排；拿掉搜尋鈕、命中字標示與命中前後文；輸入框自動長高與字數；場次標籤日期＋短名、觸控區 ≥44px；已封存工具列不跳動、「← 回全部筆記」與封存區說明；手機場次清單改全螢幕二級頁；快捷鍵 N、/、⌘／Ctrl＋Enter；演出筆記篩選下新增預帶最近一場。第七輪：詳情 Keep 式版面、表單分類清單。第六輪以前：見 git 紀錄。
+// 修改摘要：第十輪（Google Keep 體驗）：詳情視窗與新增／編輯表單合併成一個 Keep 式畫面（NoteKeepSheet：手機全螢幕、桌機置中）：點開預設閱讀、點內文就地切成和閱讀同字級的「標題＋內文」兩欄（游標落在點到的字、閱讀位置不跳）、新增直接編輯、已封存唯讀；頂部 ← 返回＋淡色儲存狀態＋封存／還原 icon；底部純 icon 列（分類 icon＋小 chip、已編輯時間、字數、⋮ 更多），分類選單收進底部抽屜（NoteCategoryDrawer）；容器跟著 visualViewport 縮放，鍵盤彈出時底部列貼在鍵盤上方；拿掉手機選場次二級頁。第九輪：自訂分類、自動儲存帶 userId。第八輪以前：見 git 紀錄。
 "use client";
 
 import Link from "next/link";
@@ -12,7 +12,8 @@ import {
 import { createPortal } from "react-dom";
 import { addNoteCategory, setIdeaArchived } from "@/app/(app)/ideas/actions";
 import {
-  IconArchive, IconCheck, IconChevron, IconChevronLeft, IconClose, IconEdit, IconFilter, IconGrid, IconList, IconMore, IconPlus, IconRestore, IconSearch, IconSort,
+  IconArchive, IconArrowLeft, IconCheck, IconChevron, IconChevronLeft, IconClose, IconEdit, IconFilter, IconGrid, IconLabel, IconList, IconMore, IconPlus, IconRestore,
+  IconSearch, IconSort,
 } from "@/components/icons";
 import RichText from "@/components/rich-text";
 import type { PickerData } from "@/components/show-picker";
@@ -127,16 +128,6 @@ function parseCollapsed(raw: string): Set<string> {
   }
 }
 
-/** 手機（< 900px）判斷：場次清單在手機改成全螢幕二級頁。 */
-const MOBILE_MQ = "(max-width: 899.98px)";
-function subscribeMobile(cb: () => void) {
-  const m = window.matchMedia(MOBILE_MQ);
-  m.addEventListener("change", cb);
-  return () => m.removeEventListener("change", cb);
-}
-const readMobile = () => window.matchMedia(MOBILE_MQ).matches;
-const useIsMobile = () => useSyncExternalStore(subscribeMobile, readMobile, () => false);
-
 // ===== 自動儲存：送出、草稿、全頁事件 =====
 
 /** 這個分頁的代號（存在 sessionStorage：重新整理還是同一個，草稿可以馬上還原）。 */
@@ -235,11 +226,11 @@ function newNoteId(): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-function useSaverSnapshot(saver: NoteSaver) {
-  const subscribe = useCallback((cb: () => void) => saver.subscribe(cb), [saver]);
+function useSaverSnapshot(saver: NoteSaver | null) {
+  const subscribe = useCallback((cb: () => void) => (saver ? saver.subscribe(cb) : () => {}), [saver]);
   const snap = useSyncExternalStore(
     subscribe,
-    () => `${saver.status}|${saver.message ?? ""}|${saver.id ?? ""}`,
+    () => (saver ? `${saver.status}|${saver.message ?? ""}|${saver.id ?? ""}` : "idle||"),
     () => "idle||",
   );
   const [status, message, id] = snap.split("|");
@@ -352,6 +343,10 @@ type FormSession = {
   mode: "new" | "edit";
   saver: NoteSaver;
   restored: boolean;
+  /** 打開的那則（新增時 null）：給底部「已編輯 時間」與 ⋮ 裡的作者時間用。 */
+  note: NoteCardItem | null;
+  /** 一打開就是編輯（新增、還原草稿）；否則先是閱讀，點內文才就地切進編輯。 */
+  startEditing: boolean;
 };
 
 export default function NotesBoard(props: {
@@ -522,6 +517,12 @@ export default function NotesBoard(props: {
   );
 
   const selectedNote = useMemo(() => notes.find((n) => n.id === selectedId) ?? null, [notes, selectedId]);
+  // 打開中的那則用最新資料（自動儲存後更新時間會跟著變）
+  const formSaverId = form?.saver.id ?? null;
+  const formNote = useMemo(
+    () => (form ? (notes.find((n) => n.id === (formSaverId ?? form.note?.id)) ?? form.note) : null),
+    [form, formSaverId, notes],
+  );
 
   // 筆記表單可掛的演出（伺服器算好的 pickableShows：演出類、含已演完），轉成篩選清單同一種格式
   const formShows = useMemo<ShowOption[]>(() => {
@@ -542,7 +543,6 @@ export default function NotesBoard(props: {
   const scopeTitle = props.archived ? (props.filter ? `已封存・${props.filterLabel}` : "已封存") : props.filterLabel;
   const countText = query.trim() ? `符合 ${searchedNotes.length} / ${notes.length} 則` : `${notes.length} 則`;
 
-  const openDetail = (note: NoteCardItem) => setSelectedId(note.id);
   const closeDetail = () => setSelectedId(null);
 
   // ----- 自動儲存的筆記表單 -----
@@ -598,7 +598,7 @@ export default function NotesBoard(props: {
     // 背景還在重試的新增（例如離線時關掉）→ 直接接回同一個
     const live = [...liveSavers].find((s) => s.isNew && s.draftKey.startsWith(prefix) && s.hasUnsaved());
     if (live) {
-      setForm({ mode: "new", saver: live, restored: true });
+      setForm({ mode: "new", saver: live, restored: true, note: null, startEditing: true });
       return;
     }
     let restoredDraft: { key: string; d: NonNullable<ReturnType<typeof parseDraft>> } | null = null;
@@ -626,6 +626,8 @@ export default function NotesBoard(props: {
       setForm({
         mode: "new",
         restored: true,
+        note: null,
+        startEditing: true,
         saver: makeSaver({ isNew: true, draftKey: key, id: d.id, newId: d.newId, base: d.base, server: null, value: { text: d.text, scope: d.scope, showId: d.showId, category: d.category ?? null } }),
       });
       return;
@@ -633,17 +635,19 @@ export default function NotesBoard(props: {
     const scope: NoteScope = props.composerShowId ? "show" : props.composerCategory ? "category" : "other";
     const value: NoteDraftValue = { text: "", scope, showId: props.composerShowId, category: props.composerShowId ? null : props.composerCategory };
     const key = `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    setForm({ mode: "new", restored: false, saver: makeSaver({ isNew: true, draftKey: key, id: null, base: null, server: null, value }) });
+    setForm({ mode: "new", restored: false, note: null, startEditing: true, saver: makeSaver({ isNew: true, draftKey: key, id: null, base: null, server: null, value }) });
   };
 
-  const openEdit = (note: NoteCardItem) => {
+  /** 打開既有筆記（Keep 式）：預設是閱讀，點內文就地切進編輯；有沒存上去的草稿時直接進編輯並提示已還原。 */
+  const openEdit = (note: NoteCardItem, preview = true) => {
     const key = `${draftPrefix(props.meId)}${note.id}`;
     const server: NoteDraftValue = {
       text: note.text, scope: note.showId ? "show" : note.category ? "category" : "other", showId: note.showId, category: note.showId ? null : note.category,
     };
     const live = [...liveSavers].find((s) => s.draftKey === key);
     if (live) {
-      setForm({ mode: "edit", saver: live, restored: live.hasUnsaved() });
+      const unsaved = live.hasUnsaved();
+      setForm({ mode: "edit", saver: live, restored: unsaved, note, startEditing: unsaved || !preview });
       return;
     }
     let value = server;
@@ -652,7 +656,7 @@ export default function NotesBoard(props: {
     try {
       const d = parseDraft(window.localStorage.getItem(key));
       if (
-        isRestorable(d, tabId(), Date.now()) &&
+        isRestorable(d, tabId(), saverDeps.now()) &&
         (d.text.trim() !== note.text.trim() || d.scope !== server.scope || d.showId !== server.showId || (d.category ?? null) !== (server.category ?? null))
       ) {
         value = { text: d.text, scope: d.scope, showId: d.showId, category: d.category ?? null };
@@ -664,7 +668,16 @@ export default function NotesBoard(props: {
     } catch {
       // 讀不到草稿就照伺服器內容
     }
-    setForm({ mode: "edit", restored, saver: makeSaver({ isNew: false, draftKey: key, id: note.id, base, server, value }) });
+    setForm({ mode: "edit", restored, note, startEditing: restored || !preview, saver: makeSaver({ isNew: false, draftKey: key, id: note.id, base, server, value }) });
+  };
+
+  // 點卡片：未封存的直接打開 Keep 式畫面（閱讀，可就地編輯）；已封存的唯讀
+  const openDetail = (note: NoteCardItem) => {
+    if (props.archived) {
+      setSelectedId(note.id);
+      return;
+    }
+    openEdit(note);
   };
 
   const scopeName = (showId: string | null, category: ExtraNoteCategory | null) => noteCategory(showId, category);
@@ -1123,13 +1136,15 @@ export default function NotesBoard(props: {
       {/* 排序彈窗 */}
       {sortOpen ? <NoteSortSheet sort={sort} onSelect={handleSortChange} onClose={() => setSortOpen(false)} /> : null}
 
-      {/* 新增／編輯筆記（自動儲存） */}
+      {/* Keep 式筆記畫面：新增／打開筆記（閱讀 ⇄ 就地編輯、自動儲存）；已封存的唯讀 */}
       {form ? (
-        <NoteFormSheet
+        <NoteKeepSheet
           key={form.saver.draftKey}
           mode={form.mode}
+          note={formNote}
           saver={form.saver}
           restored={form.restored}
+          startEditing={form.startEditing}
           shows={formShows}
           showMetaById={props.showMetaById}
           today={props.today}
@@ -1137,21 +1152,23 @@ export default function NotesBoard(props: {
           onAddCategory={addCategory}
           onClose={closeForm}
           onArchive={archiveFromForm}
+          onRestore={() => {}}
         />
-      ) : null}
-
-      {/* 筆記詳情 */}
-      {selectedNote && !form ? (
-        <NoteDetailSheet
+      ) : selectedNote ? (
+        <NoteKeepSheet
+          key={`archived:${selectedNote.id}`}
+          mode="archived"
           note={selectedNote}
-          archived={props.archived}
+          saver={null}
+          restored={false}
+          startEditing={false}
+          shows={formShows}
+          showMetaById={props.showMetaById}
+          today={props.today}
+          categories={categories}
+          onAddCategory={addCategory}
           onClose={closeDetail}
-          onEdit={() => openEdit(selectedNote)}
-          onArchive={() => {
-            const target = selectedNote;
-            closeDetail();
-            archiveNote(target);
-          }}
+          onArchive={() => {}}
           onRestore={() => {
             const target = selectedNote;
             closeDetail();
@@ -1559,94 +1576,8 @@ function NoteSortSheet(props: { sort: NoteSort; onSelect: (sort: NoteSort) => vo
   );
 }
 
-/**
- * 筆記詳情（Keep 式）：大字標題（首行很長時完整顯示、內文不重複）→ 內文 → 左下分類 tag、右下作者與時間 →
- * 底部操作列：「編輯」「封存」都有文字、彼此拉開距離（手機把封存收進「…」選單，避免誤觸），右側「關閉」。
- */
-function NoteDetailSheet(props: {
-  note: NoteCardItem;
-  archived: boolean;
-  onClose: () => void;
-  onEdit: () => void;
-  onArchive: () => void;
-  onRestore: () => void;
-}) {
-  useEscapeClose(true, props.onClose);
-  const ref = useRef<HTMLDivElement>(null);
-  useDialogFocus(ref);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const { note } = props;
-  const editable = !props.archived;
-  const edited = note.updatedAt !== note.createdAt;
-  const parts = useMemo(() => noteDetailParts(note.text), [note.text]);
-  const timeText = edited ? `上次編輯 ${formatTaipeiDateTime(note.updatedAt)}` : `建立 ${formatTaipeiDateTime(note.createdAt)}`;
-
-  return (
-    <div className="sheet-backdrop" data-backdrop onClick={props.onClose}>
-      <div className="sheet note-detail-sheet" role="dialog" aria-modal="true" aria-labelledby="note-detail-title" onClick={(e) => e.stopPropagation()} ref={ref}>
-        <div className="note-detail-scroll">
-          <h2 id="note-detail-title" className="note-detail-title">{parts.title}</h2>
-          {parts.body ? (
-            <div className="note-detail-body">
-              <RichText text={parts.body} />
-            </div>
-          ) : null}
-          <footer className="note-detail-foot">
-            <div className="note-detail-tags">
-              {note.showId ? (
-                <span className="note-tag" title={note.showName ?? SHOW_NOTES}>{showTagLabel(note.showName, note.showDate)}</span>
-              ) : (
-                <span className="note-tag">{noteCategory(null, note.category)}</span>
-              )}
-            </div>
-            <p className="note-detail-meta" title={edited ? `建立 ${formatTaipeiDateTime(note.createdAt)}` : undefined}>
-              {note.author}・{timeText}
-              {note.viaLine ? "・來自 LINE" : ""}
-            </p>
-          </footer>
-        </div>
-
-        <div className="note-detail-bar" role="toolbar" aria-label="筆記操作">
-          {editable ? (
-            <>
-              <button type="button" className="note-detail-act" onClick={props.onEdit} data-autofocus>
-                <IconEdit />
-                <span>編輯</span>
-              </button>
-              <button type="button" className="note-detail-act danger desk-only" onClick={props.onArchive}>
-                <IconArchive />
-                <span>封存</span>
-              </button>
-              <div className="note-detail-more mobile-only">
-                <button type="button" className="note-detail-icon" onClick={() => setMoreOpen((v) => !v)} aria-label="更多操作" aria-haspopup="menu" aria-expanded={moreOpen}>
-                  <IconMore />
-                </button>
-                {moreOpen ? (
-                  <div className="note-detail-menu" role="menu">
-                    <button type="button" role="menuitem" className="danger" onClick={props.onArchive}>
-                      <IconArchive />
-                      <span>封存這則筆記</span>
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-            </>
-          ) : props.archived ? (
-            <button type="button" className="note-detail-act" onClick={props.onRestore} data-autofocus>
-              <IconRestore />
-              <span>還原筆記</span>
-            </button>
-          ) : null}
-          <span className="spacer" />
-          <button type="button" className="note-detail-close" onClick={props.onClose}>關閉</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 const STATUS_TEXT: Record<NoteSaver["status"], string> = {
-  idle: "打字就會自動儲存",
+  idle: "",
   pending: "儲存中…",
   saving: "儲存中…",
   saved: "已儲存",
@@ -1657,64 +1588,284 @@ const STATUS_TEXT: Record<NoteSaver["status"], string> = {
   empty: "內容是空的，不會儲存",
 };
 
+// ===== Keep 式筆記畫面的小工具：可視視口、點擊位置對應原文、游標所在高度 =====
+
 /**
- * 新增／編輯筆記（自動儲存，打到哪裡存到哪裡）：停頓約 0.9 秒就存，關閉時立刻存最後內容；
- * 標題列顯示「儲存中…／已儲存／離線，稍後重試」。沒有「儲存」鈕，底部是「完成」（⌘／Ctrl＋Enter）。
- * 分類用跟篩選面板同一套清單；選演出筆記時桌機展開場次清單、手機開全螢幕的「選擇演出」頁。
- * 還沒選場次也照樣存：新增先存成未分類筆記，編輯先保留原本的分類，不會丟字。
+ * 手機鍵盤彈出時，把全螢幕筆記容器縮到「可視視口」（鍵盤上方）：
+ * 監聽 visualViewport 的 resize／scroll，把 offsetTop 與 height 寫進 CSS 變數 --vv-top、--vv-height，
+ * 底部 icon 列是 flex 最後一塊，所以會貼在鍵盤正上方。鍵盤開著時加 data-kb（底部不再留安全區空白）。
+ * 沒有 visualViewport（SSR、舊瀏覽器）時不寫變數，CSS 退回 top: 0、height: 100dvh。
  */
-function NoteFormSheet(props: {
-  mode: "new" | "edit";
-  saver: NoteSaver;
+function useVisualViewport(ref: RefObject<HTMLElement | null>, onChange?: () => void) {
+  const cb = useRef(onChange);
+  useEffect(() => {
+    cb.current = onChange;
+  });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const vv = typeof window === "undefined" ? null : window.visualViewport;
+    if (!el || !vv) return;
+    let raf = 0;
+    const apply = () => {
+      raf = 0;
+      el.style.setProperty("--vv-top", `${Math.max(0, vv.offsetTop)}px`);
+      el.style.setProperty("--vv-height", `${vv.height}px`);
+      const layoutHeight = document.documentElement.clientHeight || window.innerHeight;
+      if (layoutHeight - vv.height > 120) el.setAttribute("data-kb", "");
+      else el.removeAttribute("data-kb");
+      cb.current?.();
+    };
+    const schedule = () => {
+      if (!raf) raf = window.requestAnimationFrame(apply);
+    };
+    apply();
+    vv.addEventListener("resize", schedule);
+    vv.addEventListener("scroll", schedule);
+    return () => {
+      vv.removeEventListener("resize", schedule);
+      vv.removeEventListener("scroll", schedule);
+      if (raf) window.cancelAnimationFrame(raf);
+    };
+  }, [ref]);
+}
+
+type CaretDocument = Document & {
+  caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+  caretRangeFromPoint?: (x: number, y: number) => Range | null;
+};
+
+/**
+ * 預覽（Markdown 畫出來的）點擊位置 → 原文的字元位置：取點到的那段文字，在原文裡找離「預覽中的相對位置」最近的出現處。
+ * 找不到（點在空白處、文字被 Markdown 改寫）回 null，呼叫端放到最後面。
+ */
+function sourceOffsetFromPoint(x: number, y: number, root: HTMLElement, source: string): number | null {
+  const d = document as CaretDocument;
+  let node: Node | null = null;
+  let offset = 0;
+  const pos = d.caretPositionFromPoint?.(x, y);
+  if (pos) {
+    node = pos.offsetNode;
+    offset = pos.offset;
+  } else {
+    const r = d.caretRangeFromPoint?.(x, y);
+    if (r) {
+      node = r.startContainer;
+      offset = r.startOffset;
+    }
+  }
+  if (!node || node.nodeType !== Node.TEXT_NODE || !root.contains(node)) return null;
+  const nodeText = node.textContent ?? "";
+  if (!nodeText.trim()) return null;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let before = 0;
+  let total = 0;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n === node) before = total;
+    total += (n.textContent ?? "").length;
+  }
+  const target = total ? ((before + offset) / total) * source.length : 0;
+  const start = Math.max(0, offset - 12);
+  for (const [frag, shift] of [[nodeText, offset], [nodeText.slice(start, offset + 12), offset - start]] as const) {
+    if (!frag.trim()) continue;
+    let best = -1;
+    for (let i = source.indexOf(frag); i !== -1; i = source.indexOf(frag, i + 1)) {
+      if (best === -1 || Math.abs(i + shift - target) < Math.abs(best + shift - target)) best = i;
+    }
+    if (best !== -1) return Math.min(source.length, best + shift);
+  }
+  return null;
+}
+
+const MIRROR_PROPS = [
+  "box-sizing", "width", "padding-top", "padding-right", "padding-bottom", "padding-left",
+  "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "border-style",
+  "font-family", "font-size", "font-weight", "font-style", "letter-spacing", "line-height", "text-transform",
+  "word-spacing", "text-indent", "tab-size", "word-break", "overflow-wrap",
+];
+
+/** textarea 裡第 pos 個字元那一行的上緣（相對 textarea 上緣，px）：用隱藏的鏡像 div 量。 */
+function caretTop(ta: HTMLTextAreaElement, pos: number): number {
+  const cs = window.getComputedStyle(ta);
+  const m = document.createElement("div");
+  for (const p of MIRROR_PROPS) m.style.setProperty(p, cs.getPropertyValue(p));
+  m.style.position = "absolute";
+  m.style.visibility = "hidden";
+  m.style.top = "0";
+  m.style.left = "-9999px";
+  m.style.whiteSpace = "pre-wrap";
+  m.textContent = ta.value.slice(0, pos);
+  const mark = document.createElement("span");
+  mark.textContent = "​";
+  m.appendChild(mark);
+  document.body.appendChild(m);
+  const top = mark.offsetTop;
+  m.remove();
+  return top;
+}
+
+function lineHeightOf(ta: HTMLTextAreaElement): number {
+  const v = parseFloat(window.getComputedStyle(ta).lineHeight);
+  return Number.isFinite(v) ? v : 28;
+}
+
+/** 讓游標所在那一行留在捲動區的可視範圍內（不會被底部 icon 列或鍵盤蓋住）。 */
+function ensureCaretVisible(scroller: HTMLElement, ta: HTMLTextAreaElement, margin = 24) {
+  const lh = lineHeightOf(ta);
+  const taTop = ta.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+  const y = taTop + caretTop(ta, ta.selectionEnd);
+  if (y + lh + margin > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = y + lh + margin - scroller.clientHeight;
+  else if (y - margin < scroller.scrollTop) scroller.scrollTop = Math.max(0, y - margin);
+}
+
+type AddCategoryResult = { ok: true; name: string; created: boolean } | { ok: false; error: string };
+
+/**
+ * Keep 式筆記畫面（第十輪）：手機全螢幕、桌機置中視窗，閱讀與編輯是同一個畫面。
+ * - 頂部極簡列：← 返回（立刻存並關閉）、淡色自動儲存狀態、封存／還原 icon。
+ * - 中間整片是筆記全文：點開預設是閱讀（Markdown、連結可點、不跳鍵盤）；點內文任何文字（連結以外）就地換成 textarea，
+ *   游標落在點到的字、那一行留在原本的螢幕高度。新增直接進編輯；已封存唯讀。
+ * - 底部純 icon 列：分類 icon（＋目前分類小 chip，點了開分類抽屜）、淡色「已編輯 時間」、字數（> 3500）、⋮ 更多。
+ * - 容器跟著 visualViewport 縮放，鍵盤彈出時底部 icon 列貼在鍵盤上方。
+ * 自動儲存照第八、九輪：停頓約 0.9 秒存、關閉立刻存、離線草稿、衝突提示。
+ */
+function NoteKeepSheet(props: {
+  mode: "new" | "edit" | "archived";
+  note: NoteCardItem | null;
+  saver: NoteSaver | null;
   restored: boolean;
+  startEditing: boolean;
   shows: ShowOption[];
   showMetaById: ShowMeta;
   today: string;
   /** 看笑營運與自訂分類（依建立順序）。 */
   categories: string[];
-  onAddCategory: (name: string) => Promise<{ ok: true; name: string; created: boolean } | { ok: false; error: string }>;
+  onAddCategory: (name: string) => Promise<AddCategoryResult>;
   onClose: () => void;
   onArchive: () => void;
+  onRestore: () => void;
 }) {
-  const { saver } = props;
-  const isMobile = useIsMobile();
+  const { saver, note } = props;
+  const readOnly = props.mode === "archived" || !saver;
+  const [catOpen, setCatOpen] = useState(false);
   const [yearsOpen, setYearsOpen] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(false);
-  useEscapeClose(!yearsOpen && !pickerOpen, props.onClose);
+  const [moreOpen, setMoreOpen] = useState(false);
+  useEscapeClose(!catOpen && !yearsOpen && !moreOpen, props.onClose);
+  useEscapeClose(moreOpen, () => setMoreOpen(false));
+  const backRef = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDivElement>(null);
-  useDialogFocus(ref);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const readRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
-  const initial = saver.current;
+  const pendingCaret = useRef<{ pos: number; y: number | null } | null>(null);
+  useDialogFocus(ref);
+
+  const initial: NoteDraftValue = saver
+    ? saver.current
+    : { text: note?.text ?? "", scope: note?.showId ? "show" : note?.category ? "category" : "other", showId: note?.showId ?? null, category: note?.category ?? null };
   const [text, setText] = useState(initial.text);
   const [scope, setScope] = useState<NoteScope>(initial.scope);
   const [showId, setShowId] = useState<string | null>(initial.showId);
   const [category, setCategory] = useState<string | null>(initial.scope === "category" ? (initial.category ?? null) : null);
-  const [adding, setAdding] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [addError, setAddError] = useState<string | null>(null);
-  const [addBusy, setAddBusy] = useState(false);
+  const [editing, setEditing] = useState(!readOnly && props.startEditing);
   const { status, message, id } = useSaverSnapshot(saver);
 
+  // 編輯時跟 Keep 一樣分成「標題」和「內文」兩欄（字級和閱讀時一樣，切換不跳）；存的時候還是同一段文字：第一行＝標題
+  const nl = text.indexOf("\n");
+  const titleText = nl === -1 ? text : text.slice(0, nl);
+  const bodyText = nl === -1 ? "" : text.slice(nl + 1);
+  const joinText = (t: string, b: string) => (b ? `${t}\n${b}` : t);
+
+  const keepCaretVisible = useCallback(() => {
+    const a = document.activeElement;
+    const sc = scrollRef.current;
+    if (sc && a instanceof HTMLTextAreaElement && (a === titleRef.current || a === taRef.current)) ensureCaretVisible(sc, a);
+  }, []);
+  // 鍵盤彈出／收起（可視視口變化）時，游標那一行一定留在看得到的地方
+  useVisualViewport(backRef, keepCaretVisible);
+
   const commit = (next: Partial<NoteDraftValue>) => {
-    const value: NoteDraftValue = { text, scope, showId, category, ...next };
-    saver.update(value);
+    saver?.update({ text, scope, showId, category, ...next });
   };
 
-  // 打開時游標放在內容最後面（還原草稿、編輯時接著寫）
-  useEffect(() => {
-    const ta = taRef.current;
-    if (!ta) return;
-    const end = ta.value.length;
-    ta.setSelectionRange(end, end);
+  const setAll = (next: string) => {
+    setText(next);
+    commit({ text: next });
+  };
+
+  /** 兩個輸入框都跟著內容長高（不在框內捲動，整片一起捲）；長高時保住捲動位置。 */
+  const fitTextarea = useCallback(() => {
+    const sc = scrollRef.current;
+    const keep = sc?.scrollTop ?? 0;
+    for (const ta of [titleRef.current, taRef.current]) {
+      if (!ta) continue;
+      ta.style.height = "auto";
+      ta.style.height = `${ta.scrollHeight}px`;
+    }
+    if (sc) sc.scrollTop = keep;
   }, []);
 
-  // 輸入框隨內容長高（上限由 CSS max-height 決定，超過才在框內捲動）
+  // 切進編輯：focus、游標放在點到的位置，並讓那一行留在原本的螢幕高度（閱讀位置不跳）
   useLayoutEffect(() => {
-    const ta = taRef.current;
-    if (!ta) return;
-    ta.style.height = "auto";
-    ta.style.height = `${ta.scrollHeight + 2}px`;
-  }, [text]);
+    if (!editing) return;
+    const sc = scrollRef.current;
+    const titleEl = titleRef.current;
+    const bodyEl = taRef.current;
+    if (!sc || !titleEl || !bodyEl) return;
+    fitTextarea();
+    const tLen = titleEl.value.length;
+    // 沒指定位置：新的（空白）筆記從標題開始寫，其他接在最後面
+    const p = pendingCaret.current ?? { pos: tLen === 0 && bodyEl.value.length === 0 ? 0 : tLen + 1 + bodyEl.value.length, y: null };
+    pendingCaret.current = null;
+    const inTitle = p.pos <= tLen && !(tLen === 0 && bodyEl.value.length > 0 && p.y === null);
+    const ta = inTitle ? titleEl : bodyEl;
+    const pos = inTitle ? p.pos : Math.max(0, Math.min(bodyEl.value.length, p.pos - tLen - 1));
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(pos, pos);
+    if (p.y !== null) {
+      const scRect = sc.getBoundingClientRect();
+      const taTop = ta.getBoundingClientRect().top - scRect.top + sc.scrollTop;
+      sc.scrollTop = Math.max(0, taTop + caretTop(ta, pos) + lineHeightOf(ta) / 2 - (p.y - scRect.top));
+    } else {
+      ensureCaretVisible(sc, ta);
+    }
+  }, [editing, fitTextarea]);
+
+  useLayoutEffect(() => {
+    if (editing) fitTextarea();
+  }, [text, editing, fitTextarea]);
+
+  const startEdit = (pos: number, y: number | null) => {
+    if (readOnly) return;
+    pendingCaret.current = { pos, y };
+    setMoreOpen(false);
+    setEditing(true);
+  };
+  const stopEdit = () => {
+    setMoreOpen(false);
+    setEditing(false);
+    window.requestAnimationFrame(() => readRef.current?.focus({ preventScroll: true }));
+  };
+
+  const onContentClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (readOnly) return;
+    if (editing) {
+      // 編輯中點到內文下面的空白：游標放到最後面（像 Keep 點紙面任何地方都能接著寫）
+      if (e.target === e.currentTarget && taRef.current) {
+        const ta = taRef.current;
+        ta.focus({ preventScroll: true });
+        ta.setSelectionRange(ta.value.length, ta.value.length);
+        keepCaretVisible();
+      }
+      return;
+    }
+    if ((e.target as HTMLElement).closest("a")) return; // 點連結：照常開連結
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && sel.toString().trim()) return; // 正在選字複製
+    const root = readRef.current;
+    const pos = root ? sourceOffsetFromPoint(e.clientX, e.clientY, root, text) : null;
+    startEdit(pos ?? text.length, pos === null ? null : e.clientY);
+  };
 
   // 目前掛的那場若不在可選清單（例如非演出類），也補進來，才看得到勾選
   const shows = useMemo(() => {
@@ -1724,6 +1875,7 @@ function NoteFormSheet(props: {
   }, [props.shows, props.showMetaById, showId]);
   const selected = shows.find((s) => s.id === showId) ?? null;
   const selectedLabel = selected ? showTagLabel(selected.name, selected.performanceDate) : null;
+  const chipLabel = scope === "show" ? (selectedLabel ?? `${SHOW_NOTES}・未選場次`) : scope === "category" && category ? category : OTHER_NOTES;
 
   const chooseScope = (next: Exclude<NoteScope, "category">) => {
     const nextShow = next === "show" ? showId : null;
@@ -1731,7 +1883,6 @@ function NoteFormSheet(props: {
     setShowId(nextShow);
     setCategory(null);
     commit({ scope: next, showId: nextShow, category: null });
-    if (next === "show" && isMobile) setPickerOpen(true);
   };
   const chooseCategory = (name: string) => {
     setScope("category");
@@ -1746,7 +1897,326 @@ function NoteFormSheet(props: {
     commit({ scope: "show", showId: sid, category: null });
   };
 
-  /** 「＋ 新增分類」：新增成功（或同名已存在）就直接套用到這則筆記。 */
+  const parts = useMemo(() => noteDetailParts(text), [text]);
+  const len = [...text].length;
+  const statusText = status === "error" && message ? message : STATUS_TEXT[status];
+  const edited = note ? note.updatedAt !== note.createdAt : false;
+  const editedText = note ? (edited ? `已編輯 ${formatTaipeiDateTime(note.updatedAt)}` : `建立 ${formatTaipeiDateTime(note.createdAt)}`) : "";
+  const dialogLabel = props.mode === "new" ? "新增筆記" : props.mode === "archived" ? `已封存的筆記：${parts.title}` : `筆記：${parts.title}`;
+  const canArchive = !readOnly && !!id;
+
+  return (
+    <div className="keep-backdrop" data-backdrop onClick={props.onClose} ref={backRef}>
+      <div
+        className="keep-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label={dialogLabel}
+        data-mode={editing ? "edit" : "read"}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            props.onClose();
+          }
+        }}
+        ref={ref}
+      >
+        <header className="keep-top">
+          <button type="button" className="keep-icon" onClick={props.onClose} aria-label="返回（內容已自動儲存）" title="返回（Esc）">
+            <IconArrowLeft />
+          </button>
+          <span className="keep-top-space" />
+          {saver ? (
+            <span className={`keep-status nform-status s-${status}`} role="status" aria-live="polite" data-status={status}>
+              {status === "saving" || status === "pending" ? <span className="notes-spinner" aria-hidden="true" /> : status === "saved" ? <IconCheck /> : null}
+              {statusText}
+            </span>
+          ) : null}
+          {props.mode === "archived" ? (
+            <button type="button" className="keep-icon keep-icon-box" onClick={props.onRestore} aria-label="還原筆記" title="還原筆記" data-autofocus>
+              <IconRestore />
+            </button>
+          ) : canArchive ? (
+            <button type="button" className="keep-icon keep-icon-box" onClick={props.onArchive} aria-label="封存筆記" title="封存筆記">
+              <IconArchive />
+            </button>
+          ) : null}
+        </header>
+
+        {props.restored || status === "conflict" ? (
+          <div className="keep-notices">
+            {props.restored ? <div className="notice nform-restored" role="status">已還原未儲存的內容</div> : null}
+            {status === "conflict" ? (
+              <div className="notice nform-conflict" role="alert">
+                這則筆記剛在別處（另一個分頁或裝置）被修改，你在這裡打的內容還在、沒有存上去。
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => void saver?.forceSave()}>用這裡的內容覆蓋</button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="keep-scroll" ref={scrollRef} onClick={onContentClick}>
+          {editing ? (
+            <>
+              <textarea
+                ref={titleRef}
+                className="keep-title-input"
+                name="title"
+                rows={1}
+                aria-label="標題（筆記第一行）"
+                maxLength={Math.max(0, NOTE_MAX_LENGTH - bodyText.length - (bodyText ? 1 : 0))}
+                data-autofocus
+                value={titleText}
+                onChange={(e) => setAll(joinText(e.target.value.replace(/\r?\n/g, " "), bodyText))}
+                onKeyDown={(e) => {
+                  // Enter：跳到內文開頭（跟 Keep 一樣，標題只有一行）
+                  if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    taRef.current?.focus({ preventScroll: true });
+                    taRef.current?.setSelectionRange(0, 0);
+                    keepCaretVisible();
+                  }
+                }}
+                onInput={() => window.requestAnimationFrame(keepCaretVisible)}
+                placeholder="標題"
+              />
+              <textarea
+                ref={taRef}
+                className="keep-text"
+                name="text"
+                aria-label="內文（可用 Markdown）"
+                maxLength={Math.max(0, NOTE_MAX_LENGTH - titleText.length - 1)}
+                value={bodyText}
+                onChange={(e) => setAll(joinText(titleText, e.target.value))}
+                onKeyDown={(e) => {
+                  // 內文最前面按 Backspace：回到標題最後面
+                  const el = e.currentTarget;
+                  if (e.key === "Backspace" && el.selectionStart === 0 && el.selectionEnd === 0 && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    const t = titleRef.current;
+                    t?.focus({ preventScroll: true });
+                    t?.setSelectionRange(t.value.length, t.value.length);
+                  }
+                }}
+                onInput={() => window.requestAnimationFrame(keepCaretVisible)}
+                placeholder="寫下重點、營運備忘或段子靈感…"
+              />
+            </>
+          ) : (
+            <div
+              ref={readRef}
+              className={`keep-read${readOnly ? " readonly" : ""}`}
+              tabIndex={0}
+              data-autofocus={props.mode === "archived" ? undefined : ""}
+              aria-describedby={readOnly ? undefined : "keep-read-hint"}
+              onKeyDown={(e) => {
+                if (readOnly || e.target !== e.currentTarget) return;
+                if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  startEdit(text.length, null);
+                }
+              }}
+            >
+              {text.trim() ? (
+                <>
+                  <h2 className="keep-title">{parts.title}</h2>
+                  {parts.body ? (
+                    <div className="keep-body">
+                      <RichText text={parts.body} />
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <p className="keep-empty">點這裡開始寫…</p>
+              )}
+              {readOnly ? null : (
+                <span id="keep-read-hint" className="visually-hidden">點內文或按 Enter 開始編輯</span>
+              )}
+            </div>
+          )}
+        </div>
+
+        <footer className="keep-bar" role="toolbar" aria-label="筆記工具">
+          <button
+            type="button"
+            className="keep-icon"
+            onClick={() => setCatOpen(true)}
+            disabled={readOnly}
+            aria-label={readOnly ? `分類：${chipLabel}（已封存，不能改）` : `分類：${chipLabel}（點了選分類或場次）`}
+            aria-haspopup="dialog"
+            title={readOnly ? "已封存的筆記不能改分類" : "分類／演出場次"}
+            data-keep="category"
+          >
+            <IconLabel />
+          </button>
+          <button
+            type="button"
+            className={`keep-chip${scope === "show" && !showId ? " missing" : ""}`}
+            onClick={() => setCatOpen(true)}
+            disabled={readOnly}
+            tabIndex={-1}
+            aria-hidden="true"
+            title={chipLabel}
+          >
+            {chipLabel}
+          </button>
+          <span className="keep-edited" title={note && edited ? `建立 ${formatTaipeiDateTime(note.createdAt)}` : undefined}>{editedText}</span>
+          {len > 3500 ? <em className={`keep-count nform-count${len >= NOTE_MAX_LENGTH ? " full" : ""}`}>{len.toLocaleString()}／{NOTE_MAX_LENGTH.toLocaleString()}</em> : null}
+          <div className="keep-more">
+            <button
+              type="button"
+              className="keep-icon"
+              onClick={() => setMoreOpen((v) => !v)}
+              aria-label="更多"
+              title="更多"
+              aria-haspopup="menu"
+              aria-expanded={moreOpen}
+            >
+              <IconMore />
+            </button>
+            {moreOpen ? (
+              <>
+                <button type="button" className="keep-menu-scrim" tabIndex={-1} aria-hidden="true" onClick={() => setMoreOpen(false)} />
+                <div className="keep-menu" role="menu" aria-label="更多">
+                  <p className="keep-menu-meta">
+                    {note ? (
+                      <>
+                        <span>{note.author}・建立 {formatTaipeiDateTime(note.createdAt)}</span>
+                        {edited ? <span>上次編輯 {formatTaipeiDateTime(note.updatedAt)}</span> : null}
+                        {note.viaLine ? <span>來自 LINE</span> : null}
+                      </>
+                    ) : (
+                      <span>新筆記・打字就會自動儲存</span>
+                    )}
+                  </p>
+                  {readOnly ? (
+                    <button type="button" role="menuitem" onClick={props.onRestore}>
+                      <IconRestore />
+                      <span>還原筆記</span>
+                    </button>
+                  ) : editing ? (
+                    <button type="button" role="menuitem" onClick={stopEdit}>
+                      <IconCheck />
+                      <span>完成編輯（回到閱讀）</span>
+                    </button>
+                  ) : (
+                    <button type="button" role="menuitem" onClick={() => startEdit(text.length, null)}>
+                      <IconEdit />
+                      <span>編輯</span>
+                    </button>
+                  )}
+                  {canArchive ? (
+                    <button type="button" role="menuitem" className="danger" onClick={props.onArchive}>
+                      <IconArchive />
+                      <span>封存這則筆記</span>
+                    </button>
+                  ) : null}
+                </div>
+              </>
+            ) : null}
+          </div>
+        </footer>
+      </div>
+
+      {catOpen
+        ? createPortal(
+            <div onClick={(e) => e.stopPropagation()}>
+              <NoteCategoryDrawer
+                mode={props.mode === "new" ? "new" : "edit"}
+                scope={scope}
+                showId={showId}
+                category={category}
+                categories={props.categories}
+                shows={shows}
+                today={props.today}
+                yearsOpen={yearsOpen}
+                onChooseScope={chooseScope}
+                onChooseCategory={chooseCategory}
+                onChooseShow={chooseShow}
+                onAddCategory={props.onAddCategory}
+                onOpenOtherYears={() => setYearsOpen(true)}
+                onClose={() => setCatOpen(false)}
+              />
+            </div>,
+            document.body,
+          )
+        : null}
+      {yearsOpen
+        ? createPortal(
+            <div onClick={(e) => e.stopPropagation()}>
+              <OtherYearsModal
+                shows={shows}
+                today={props.today}
+                selectedShow={showId}
+                onBack={() => setYearsOpen(false)}
+                renderRow={(s) => (
+                  <ShowRadioRow
+                    key={s.id}
+                    show={s}
+                    on={showId === s.id}
+                    onPick={() => {
+                      chooseShow(s.id);
+                      setYearsOpen(false);
+                      setCatOpen(false);
+                    }}
+                  />
+                )}
+              />
+            </div>,
+            document.body,
+          )
+        : null}
+    </div>
+  );
+}
+
+function ShowRadioRow(props: { show: ShowOption; on: boolean; fullDate?: boolean; onPick: () => void }) {
+  return (
+    <button type="button" role="radio" aria-checked={props.on} className={`nf-row nf-row-show${props.on ? " on" : ""}`} onClick={props.onPick}>
+      <NfRowBody on={props.on} label={props.show.name} sub={showRowSub(props.show, props.fullDate)} />
+    </button>
+  );
+}
+
+/**
+ * 分類抽屜（底部分類 icon 點開；手機底部抽屜、桌機小視窗）：
+ * 演出筆記（展開今年場次＋「其他年份…」彈窗）、看笑營運、所有自訂分類、未分類筆記、「＋ 新增分類」。
+ * 選了立刻套用並自動儲存：選分類就關閉；選演出筆記先展開場次，選好一場才關閉。
+ */
+function NoteCategoryDrawer(props: {
+  mode: "new" | "edit";
+  scope: NoteScope;
+  showId: string | null;
+  category: string | null;
+  categories: string[];
+  shows: ShowOption[];
+  today: string;
+  yearsOpen: boolean;
+  onChooseScope: (s: Exclude<NoteScope, "category">) => void;
+  onChooseCategory: (name: string) => void;
+  onChooseShow: (id: string) => void;
+  onAddCategory: (name: string) => Promise<AddCategoryResult>;
+  onOpenOtherYears: () => void;
+  onClose: () => void;
+}) {
+  useEscapeClose(!props.yearsOpen, props.onClose);
+  const ref = useRef<HTMLDivElement>(null);
+  useDialogFocus(ref);
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [addError, setAddError] = useState<string | null>(null);
+  const [addBusy, setAddBusy] = useState(false);
+  const { scope, showId, category } = props;
+  const noShow = scope === "show" && !showId;
+  // 目前這則的分類若不在清單（例如剛被別人新增、頁面還沒重新整理），也補進來
+  const categoryList = category && !props.categories.includes(category) ? [...props.categories, category] : props.categories;
+  const selectedLabel = (() => {
+    const s = props.shows.find((x) => x.id === showId);
+    return s ? showTagLabel(s.name, s.performanceDate) : null;
+  })();
+
+  /** 「＋ 新增分類」：新增成功（或同名已存在）就直接套用到這則筆記並關閉。 */
   const submitNewCategory = async () => {
     if (addBusy) return;
     const checked = validateCategoryName(newName);
@@ -1762,9 +2232,10 @@ function NoteFormSheet(props: {
         setAddError(out.error);
         return;
       }
-      chooseCategory(out.name);
+      props.onChooseCategory(out.name);
       setAdding(false);
       setNewName("");
+      props.onClose();
     } catch {
       setAddError("沒有新增成功，請稍後再試");
     } finally {
@@ -1780,285 +2251,132 @@ function NoteFormSheet(props: {
         role="radio"
         aria-checked={on}
         className={`nf-row${on ? " on" : ""}${value === "show" ? " nf-row-folder" : ""}`}
-        onClick={() => chooseScope(value)}
+        data-autofocus={on ? "" : undefined}
+        onClick={() => {
+          props.onChooseScope(value);
+          if (value !== "show") props.onClose();
+        }}
         data-scope={value}
       >
         <NfRowBody on={on} label={label} extra={extra} />
       </button>
     );
   };
-  const categoryRow = (name: string) => {
-    const on = scope === "category" && category === name;
-    return (
-      <button
-        key={`cat:${name}`}
-        type="button"
-        role="radio"
-        aria-checked={on}
-        className={`nf-row${on ? " on" : ""}`}
-        onClick={() => chooseCategory(name)}
-        data-scope="category"
-        data-category={name}
-      >
-        <NfRowBody on={on} label={name} />
-      </button>
-    );
-  };
-  // 目前這則的分類若不在清單（例如剛被別人新增、頁面還沒重新整理），也補進來
-  const categoryList = category && !props.categories.includes(category) ? [...props.categories, category] : props.categories;
-  const showRow = (s: ShowOption, fullDate?: boolean, afterPick?: () => void) => {
-    const on = showId === s.id;
-    return (
-      <button
-        key={s.id}
-        type="button"
-        role="radio"
-        aria-checked={on}
-        className={`nf-row nf-row-show${on ? " on" : ""}`}
-        onClick={() => {
-          chooseShow(s.id);
-          afterPick?.();
-        }}
-      >
-        <NfRowBody on={on} label={s.name} sub={showRowSub(s, fullDate)} />
-      </button>
-    );
-  };
-
-  const len = [...text].length;
-  const noShow = scope === "show" && !showId;
-  const statusText = status === "error" && message ? message : STATUS_TEXT[status];
 
   return (
-    <div className="sheet-backdrop" data-backdrop onClick={props.onClose}>
-      <div
-        className="sheet note-form-sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="note-form-title"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            props.onClose();
-          }
-        }}
-        ref={ref}
-      >
-        <div className="sheet-head">
-          <h2 id="note-form-title">{props.mode === "new" ? "新增筆記" : "編輯筆記"}</h2>
-          <span className={`nform-status s-${status}`} role="status" aria-live="polite" data-status={status}>
-            {status === "saving" || status === "pending" ? <span className="notes-spinner" aria-hidden="true" /> : status === "saved" ? <IconCheck /> : null}
-            {statusText}
-          </span>
-          <button type="button" className="icon-btn" onClick={props.onClose} aria-label="關閉（內容已自動儲存）"><IconClose /></button>
+    <>
+      <div className="keep-cat-backdrop" data-backdrop onClick={props.onClose} aria-hidden="true" />
+      <div className="keep-cat" role="dialog" aria-modal="true" aria-labelledby="keep-cat-title" ref={ref}>
+        <div className="nf-head">
+          <h2 id="keep-cat-title">分類</h2>
+          <button type="button" className="icon-btn nf-close" onClick={props.onClose} aria-label="關閉分類"><IconClose /></button>
         </div>
-
-        {props.restored ? <div className="notice nform-restored" role="status">已還原未儲存的內容</div> : null}
-        {status === "conflict" ? (
-          <div className="notice nform-conflict" role="alert">
-            這則筆記剛在別處（另一個分頁或裝置）被修改，你在這裡打的內容還在、沒有存上去。
-            <button type="button" className="btn btn-sm btn-primary" onClick={() => void saver.forceSave()}>用這裡的內容覆蓋</button>
-          </div>
-        ) : null}
-
-        <label className="field nform-text-field">
-          <span className="nform-label-row">
-            <span>內容（第一行當標題，可用 Markdown）</span>
-            {len > 3500 ? <em className={`nform-count${len >= NOTE_MAX_LENGTH ? " full" : ""}`}>{len.toLocaleString()}／{NOTE_MAX_LENGTH.toLocaleString()}</em> : null}
-          </span>
-          <textarea
-            ref={taRef}
-            className="textarea nform-text"
-            name="text"
-            maxLength={NOTE_MAX_LENGTH}
-            autoFocus
-            data-autofocus
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              commit({ text: e.target.value });
-            }}
-            placeholder={"# 標題\n寫下重點、營運備忘或段子靈感…"}
-          />
-        </label>
-
-        <div className="field nform-scope">
-          <span id="nform-scope-label">分類</span>
-          <div className="nf-list nform-list" role="radiogroup" aria-labelledby="nform-scope-label">
-            {scopeRow(
-              "show",
-              SHOW_NOTES,
-              scope === "show" ? <em className={`nform-picked${selectedLabel ? "" : " missing"}`}>{selectedLabel ?? "請選一場"}</em> : null,
-            )}
-            {scope === "show" && !isMobile ? (
-              <div className={`nform-shows-wrap${noShow ? " missing" : ""}`}>
-                <ShowPickerList
-                  id="nform-shows"
-                  className="nform-shows"
-                  shows={shows}
-                  today={props.today}
-                  selectedShow={showId}
-                  onOpenOtherYears={() => setYearsOpen(true)}
-                  emptyText="目前沒有可以掛的演出"
-                  renderRow={(s, fullDate) => showRow(s, fullDate)}
-                />
-              </div>
-            ) : null}
-            {scope === "show" && isMobile ? (
-              <button type="button" className="nform-pick-btn" onClick={() => setPickerOpen(true)} aria-haspopup="dialog">
-                <span>{selectedLabel ? `場次：${selectedLabel}` : "選擇要掛的演出"}</span>
-                <IconChevron />
+        <div className="nf-list nform-list" role="radiogroup" aria-labelledby="keep-cat-title">
+          {scopeRow("show", SHOW_NOTES, scope === "show" ? <em className={`nform-picked${selectedLabel ? "" : " missing"}`}>{selectedLabel ?? "請選一場"}</em> : null)}
+          {scope === "show" ? (
+            <div className={`nform-shows-wrap${noShow ? " missing" : ""}`}>
+              <ShowPickerList
+                id="keep-cat-shows"
+                className="nform-shows"
+                shows={props.shows}
+                today={props.today}
+                selectedShow={showId}
+                onOpenOtherYears={props.onOpenOtherYears}
+                emptyText="目前沒有可以掛的演出"
+                renderRow={(s, fullDate) => (
+                  <ShowRadioRow
+                    key={s.id}
+                    show={s}
+                    fullDate={fullDate}
+                    on={showId === s.id}
+                    onPick={() => {
+                      props.onChooseShow(s.id);
+                      props.onClose();
+                    }}
+                  />
+                )}
+              />
+            </div>
+          ) : null}
+          {noShow ? (
+            <p className="nform-hint" role="status">
+              {props.mode === "new" ? `還沒選場次：先存成「${OTHER_NOTES}」，選了場次會自動改過去` : "還沒選場次：分類先維持原本的，選了場次才會改"}
+            </p>
+          ) : null}
+          {categoryList.map((c) => {
+            const on = scope === "category" && category === c;
+            return (
+              <button
+                key={`cat:${c}`}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                className={`nf-row${on ? " on" : ""}`}
+                data-autofocus={on ? "" : undefined}
+                onClick={() => {
+                  props.onChooseCategory(c);
+                  props.onClose();
+                }}
+                data-scope="category"
+                data-category={c}
+              >
+                <NfRowBody on={on} label={c} />
               </button>
-            ) : null}
-            {noShow ? (
-              <p className="nform-hint" role="status">
-                {props.mode === "new" ? `還沒選場次：先存成「${OTHER_NOTES}」，選了場次會自動改過去` : "還沒選場次：分類先維持原本的，選了場次才會改"}
-              </p>
-            ) : null}
-            {categoryList.map((c) => categoryRow(c))}
-            {scopeRow("other", OTHER_NOTES)}
-            {adding ? (
-              <div className="nform-add-cat" role="group" aria-label="新增分類">
-                <input
-                  className="input nform-add-input"
-                  type="text"
-                  value={newName}
-                  maxLength={CATEGORY_NAME_MAX * 2}
-                  autoFocus
-                  placeholder={`分類名稱（最多 ${CATEGORY_NAME_MAX} 字）`}
-                  aria-label="新分類名稱"
-                  aria-invalid={addError ? true : undefined}
-                  aria-describedby={addError ? "nform-add-error" : undefined}
-                  onChange={(e) => {
-                    setNewName(e.target.value);
-                    setAddError(null);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.nativeEvent.isComposing) return;
-                    if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
-                      e.preventDefault();
-                      void submitNewCategory();
-                    } else if (e.key === "Escape") {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setAdding(false);
-                      setAddError(null);
-                    }
-                  }}
-                />
-                <button type="button" className="btn btn-sm btn-primary" onClick={() => void submitNewCategory()} disabled={addBusy}>
-                  {addBusy ? "新增中…" : "新增"}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-ghost"
-                  onClick={() => {
+            );
+          })}
+          {scopeRow("other", OTHER_NOTES)}
+          {adding ? (
+            <div className="nform-add-cat" role="group" aria-label="新增分類">
+              <input
+                className="input nform-add-input"
+                type="text"
+                value={newName}
+                maxLength={CATEGORY_NAME_MAX * 2}
+                autoFocus
+                placeholder={`分類名稱（最多 ${CATEGORY_NAME_MAX} 字）`}
+                aria-label="新分類名稱"
+                aria-invalid={addError ? true : undefined}
+                aria-describedby={addError ? "nform-add-error" : undefined}
+                onChange={(e) => {
+                  setNewName(e.target.value);
+                  setAddError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
+                  if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
+                    e.preventDefault();
+                    void submitNewCategory();
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    e.stopPropagation();
                     setAdding(false);
                     setAddError(null);
-                  }}
-                >
-                  取消
-                </button>
-                {addError ? <p className="nform-hint nform-add-error" id="nform-add-error" role="alert">{addError}</p> : null}
-              </div>
-            ) : (
-              <button type="button" className="nf-row nform-add-cat-btn" onClick={() => setAdding(true)}>
-                <IconPlus />
-                <span>新增分類</span>
+                  }
+                }}
+              />
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => void submitNewCategory()} disabled={addBusy}>
+                {addBusy ? "新增中…" : "新增"}
               </button>
-            )}
-          </div>
-        </div>
-
-        <div className="actions nform-actions">
-          <button className="btn btn-primary" type="button" onClick={props.onClose} title="內容已自動儲存（⌘／Ctrl＋Enter）">完成</button>
-          <span className="spacer" />
-          {id ? (
-            <button className="btn btn-ghost nform-archive" type="button" onClick={props.onArchive}>
-              <IconArchive />
-              封存這則筆記
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => {
+                  setAdding(false);
+                  setAddError(null);
+                }}
+              >
+                取消
+              </button>
+              {addError ? <p className="nform-hint nform-add-error" id="nform-add-error" role="alert">{addError}</p> : null}
+            </div>
+          ) : (
+            <button type="button" className="nf-row nform-add-cat-btn" onClick={() => setAdding(true)}>
+              <IconPlus />
+              <span>新增分類</span>
             </button>
-          ) : null}
+          )}
         </div>
       </div>
-
-      {pickerOpen
-        ? createPortal(
-            <div onClick={(e) => e.stopPropagation()}>
-              <ShowPickPage
-                shows={shows}
-                today={props.today}
-                selectedShow={showId}
-                onBack={() => setPickerOpen(false)}
-                onOpenOtherYears={() => setYearsOpen(true)}
-                renderRow={(s, fullDate) => showRow(s, fullDate, () => setPickerOpen(false))}
-                yearsOpen={yearsOpen}
-              />
-            </div>,
-            document.body,
-          )
-        : null}
-      {yearsOpen
-        ? createPortal(
-            <div onClick={(e) => e.stopPropagation()}>
-              <OtherYearsModal
-                shows={shows}
-                today={props.today}
-                selectedShow={showId}
-                onBack={() => setYearsOpen(false)}
-                renderRow={(s) =>
-                  showRow(s, false, () => {
-                    setYearsOpen(false);
-                    setPickerOpen(false);
-                  })
-                }
-              />
-            </div>,
-            document.body,
-          )
-        : null}
-    </div>
-  );
-}
-
-/** 手機版「選擇演出」全螢幕二級頁（取代表單裡的巢狀捲動清單）：選好一場就回到表單。 */
-function ShowPickPage(props: {
-  shows: ShowOption[];
-  today: string;
-  selectedShow: string | null;
-  onBack: () => void;
-  onOpenOtherYears: () => void;
-  renderRow: (s: ShowOption, fullDate?: boolean) => ReactNode;
-  yearsOpen: boolean;
-}) {
-  useEscapeClose(!props.yearsOpen, props.onBack);
-  const ref = useRef<HTMLDivElement>(null);
-  useDialogFocus(ref);
-  return (
-    <div className="oy-modal nform-pick-page" role="dialog" aria-modal="true" aria-labelledby="nform-pick-title" ref={ref}>
-      <div className="oy-head">
-        <button type="button" className="icon-btn oy-back" onClick={props.onBack} aria-label="返回筆記">
-          <IconChevronLeft />
-        </button>
-        <h2 id="nform-pick-title">選擇演出</h2>
-        <span aria-hidden="true" />
-      </div>
-      <div className="oy-list">
-        <ShowPickerList
-          id="nform-pick-shows"
-          className="nform-pick-shows"
-          shows={props.shows}
-          today={props.today}
-          selectedShow={props.selectedShow}
-          onOpenOtherYears={props.onOpenOtherYears}
-          emptyText="目前沒有可以掛的演出"
-          renderRow={props.renderRow}
-        />
-      </div>
-      <div className="sheet-foot">
-        <button type="button" className="btn btn-ghost sheet-foot-btn" onClick={props.onBack}>先不選，回到筆記</button>
-      </div>
-    </div>
+    </>
   );
 }
