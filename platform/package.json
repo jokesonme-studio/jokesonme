@@ -13,6 +13,7 @@
     "typecheck": "next typegen && tsc --noEmit -p tsconfig.json",
     "test": "node --test --experimental-strip-types \"lib/**/*.test.ts\"",
     "test:db": "bash scripts/test-db.sh",
+    "db:check": "node --experimental-strip-types --no-warnings scripts/check-migrations.mts",
     "db:migrate": "bash scripts/db-migrate.sh",
     "db:seed-dev": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/seed-dev.mts"
   },
