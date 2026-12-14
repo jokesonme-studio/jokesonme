@@ -1,6 +1,3 @@
-// 最後更新：2026-12-14 08:16（台北時間）
-// 誰幫忙的：看笑小柏 worker（Antigravity）
-// 修改摘要：移除圖片區塊測試，維持純文字與連結 Markdown 測試。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseMarkdown, parseInline } from "./markdown.ts";

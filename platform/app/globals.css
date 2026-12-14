@@ -1,6 +1,6 @@
-/* 最後更新：2026-12-14 11:30（台北時間）
-   誰幫忙的：OpenBot／Claude Opus 5.5
-   修改摘要：筆記頁第八輪：卡片改成由左到右逐列排並加淡色相對時間、搜尋命中標示與前後文、新卡片高亮；底部提示條、載入進度條與轉圈；自動儲存狀態、輸入框自動長高與字數、手機選場次全螢幕頁；詳情操作列文字按鈕與手機「…」選單；手機懸浮＋；觸控區 ≥44px、篩選箭頭 40px；已封存工具列停用樣式與說明列；拿掉搜尋鈕樣式。第七輪：筆記表單分類改用篩選清單同款列（.nform-*）；詳情視窗改 Keep 式版面（.note-detail-*）；刪掉沒人用的舊樣式（演出場次彈窗、遮罩關閉連結、舊篩選提示列、舊橫幅、舊分組標題）。第六輪：區塊標題定案風格 B（拿掉 A／C）；筆記分類 tag 統一成一種低調樣式（.note-tag）；卡片拿掉作者時間；詳情視窗內容下方加分類／作者／時間小區塊（.note-detail-foot）。第五輪：三大區標題改成三種克制風格（.hs-a 極簡文字／.hs-b 小標籤＋細線／.hs-c 柔和膠囊）、「其他年份…」按鈕與彈窗（.oy-*）；拿掉第四輪橘底粗條標題與年份收合樣式。第四輪：最近演出三大區可收合的橘色標題列、場次小標題降一級、卡片一律左→右格狀、工具列三場快捷 chip、演出清單搜尋與年份收合（固定高度捲動）；只用既有變數。 */
+/* 最後更新：2026-12-14 15:55（台北時間）
+   誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
+   修改摘要：筆記表單「＋ 新增分類」入口與輸入列（.nform-add-cat*，只用既有變數）。筆記頁第八輪：卡片改成由左到右逐列排並加淡色相對時間、搜尋命中標示與前後文、新卡片高亮；底部提示條、載入進度條與轉圈；自動儲存狀態、輸入框自動長高與字數、手機選場次全螢幕頁；詳情操作列文字按鈕與手機「…」選單；手機懸浮＋；觸控區 ≥44px、篩選箭頭 40px；已封存工具列停用樣式與說明列；拿掉搜尋鈕樣式。第七輪：筆記表單分類改用篩選清單同款列（.nform-*）；詳情視窗改 Keep 式版面（.note-detail-*）；刪掉沒人用的舊樣式（演出場次彈窗、遮罩關閉連結、舊篩選提示列、舊橫幅、舊分組標題）。第六輪：區塊標題定案風格 B（拿掉 A／C）；筆記分類 tag 統一成一種低調樣式（.note-tag）；卡片拿掉作者時間；詳情視窗內容下方加分類／作者／時間小區塊（.note-detail-foot）。第五輪：三大區標題改成三種克制風格（.hs-a 極簡文字／.hs-b 小標籤＋細線／.hs-c 柔和膠囊）、「其他年份…」按鈕與彈窗（.oy-*）；拿掉第四輪橘底粗條標題與年份收合樣式。第四輪：最近演出三大區可收合的橘色標題列、場次小標題降一級、卡片一律左→右格狀、工具列三場快捷 chip、演出清單搜尋與年份收合（固定高度捲動）；只用既有變數。 */
 /* 視覺：Soft UI，2026-11-12 改版（openspec change soft-ui-orange）。
    象牙白底；卡片微微浮起、沒有外框；按鈕是膠囊形；輸入類元件往內凹。
    強調色只有橘色：「下一場」大卡、主要按鈕與＋、目前分頁、選取狀態、急件日期、勾選框、進度條、圖表主要系列。 */
@@ -1156,3 +1156,11 @@ body > div > .oy-modal { z-index: 61; }
 .note-detail-menu button svg { width: 19px; height: 19px; }
 .note-detail-menu button.danger { color: var(--danger-fin); }
 .note-detail-menu button:hover { background: var(--danger-bg); }
+
+/* 筆記表單：＋ 新增分類（自訂分類；只用既有變數，不新增顏色） */
+.nform-add-cat-btn { display: flex; align-items: center; gap: 8px; width: 100%; border: 1px dashed var(--line); background: transparent; color: var(--brand-deep); font: inherit; font-size: var(--fs-secondary); font-weight: 700; text-align: left; cursor: pointer; margin-top: 4px; }
+.nform-add-cat-btn svg { width: 18px; height: 18px; }
+.nform-add-cat { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 4px 6px 14px; }
+.nform-add-cat .nform-add-input { flex: 1 1 160px; min-width: 0; }
+.nform-add-cat .btn { min-height: 44px; }
+.nform-add-cat .nform-add-error { flex-basis: 100%; margin: 0; color: var(--brand-deep); }

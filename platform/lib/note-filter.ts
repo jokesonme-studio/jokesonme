@@ -1,28 +1,50 @@
-// 最後更新：2026-12-14 10:10（台北時間）
-// 誰幫忙的：OpenBot／Claude Opus 5.5
-// 修改摘要：第八輪：詳情長標題改成完整首行且內文不再重複（noteDetailParts）；新增卡片相對時間、搜尋命中標示與命中前後文、卡片場次標籤短名。第六輪：新增 noteDetailParts（詳情視窗的標題與內容拆法）。第五輪：演出清單改成只列即將演出＋今年，其他年份改用 splitShowPicker 收進彈窗（matchesShowQuery 搜尋）。第四輪：預設排序改回最近更新；新增演出清單分組（即將演出＋依年份、可搜尋）與工具列三場快捷演出。第三輪：分類只剩「演出筆記／看笑營運／未分類筆記」、拿掉未關聯演出、預設排序改最近演出（尚未演出→其他筆記→已演完）並依場次分組、網址參數簡化與舊參數相容。
+// 最後更新：2026-12-14 15:00（台北時間）
+// 誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
+// 修改摘要：自訂分類：分類除了演出筆記／看笑營運／未分類筆記，還可以是成員新增的分類（validateCategoryName 檢查名稱、保留名不能用）；篩選選項、API 分類錯誤訊息改成動態清單。第八輪：詳情長標題改成完整首行且內文不再重複（noteDetailParts）；新增卡片相對時間、搜尋命中標示與命中前後文、卡片場次標籤短名。第六輪：新增 noteDetailParts（詳情視窗的標題與內容拆法）。第五輪：演出清單改成只列即將演出＋今年，其他年份改用 splitShowPicker 收進彈窗（matchesShowQuery 搜尋）。第四輪：預設排序改回最近更新；新增演出清單分組（即將演出＋依年份、可搜尋）與工具列三場快捷演出。第三輪：分類只剩「演出筆記／看笑營運／未分類筆記」、拿掉未關聯演出、預設排序改最近演出（尚未演出→其他筆記→已演完）並依場次分組、網址參數簡化與舊參數相容。
 //
 // 筆記的分類、篩選、排序與卡片摘要（change notes-claude-tools-and-filter；spec idea-library、claude-ticket-tools）。
-// 分類只有三個：有掛演出＝演出筆記；沒掛演出且 category＝看笑營運＝看笑營運；其餘一律＝未分類筆記。
+// 分類：有掛演出＝演出筆記；沒掛演出且有 category（看笑營運或成員自訂的分類，存在 idea_categories）＝那個分類；其餘一律＝未分類筆記。
 // 純函式，不碰資料庫；網頁與 /api/claude/notes 共用。
 import { isShowSeries, seriesOf, type Show, type ShowSeries } from "./shows.ts";
 
 export const SHOW_NOTES = "演出筆記";
 export const OPS_NOTES = "看笑營運";
 export const OTHER_NOTES = "未分類筆記";
+/** 內建的三個分類（固定順序）；成員自訂的分類排在看笑營運和未分類筆記中間。 */
 export const NOTE_CATEGORIES = [SHOW_NOTES, OPS_NOTES, OTHER_NOTES] as const;
-export type NoteCategory = (typeof NOTE_CATEGORIES)[number];
-export const isNoteCategory = (v: unknown): v is NoteCategory =>
-  typeof v === "string" && (NOTE_CATEGORIES as readonly string[]).includes(v);
-
-/** 資料庫 ideas.category 允許的值（0021 的 check）：沒掛演出時可標成看笑營運，null＝未分類筆記。 */
-export const EXTRA_NOTE_CATEGORIES = [OPS_NOTES] as const;
-export type ExtraNoteCategory = (typeof EXTRA_NOTE_CATEGORIES)[number];
-export const isExtraNoteCategory = (v: unknown): v is ExtraNoteCategory =>
-  typeof v === "string" && (EXTRA_NOTE_CATEGORIES as readonly string[]).includes(v);
+/** 畫面與 API 上的分類名稱：內建三個或自訂分類的名稱。 */
+export type NoteCategory = string;
+/** 資料庫 ideas.category 的值：看笑營運或自訂分類的名稱（0021 外鍵指到 idea_categories.name）；null＝未分類筆記。 */
+export type ExtraNoteCategory = string;
 
 /** 舊的分類值都當未分類筆記：未分演出（第二輪以前）、其他／其他筆記（第三輪初稿）。演出類別則當演出筆記。 */
 const LEGACY_UNCATEGORIZED = new Set(["未分演出", "其他", "其他筆記"]);
+
+export const CATEGORY_NAME_MAX = 20;
+/** 自訂分類不能用的名稱（和 0021 的 check 一致）：系統分類、篩選用字、舊參數、演出類別。 */
+export const RESERVED_CATEGORY_NAMES: readonly string[] = [
+  SHOW_NOTES, OTHER_NOTES, "全部", "全部筆記", "已封存", ...LEGACY_UNCATEGORIZED, "看我笑話", "現代問題維修中心", "專場",
+];
+
+/** 可以存進 ideas.category 的名稱格式（不檢查分類表裡有沒有）：前後沒空白、1～20 字、不是保留名。 */
+export const isExtraNoteCategory = (v: unknown): v is ExtraNoteCategory =>
+  typeof v === "string" && v === v.trim() && validateCategoryName(v).ok;
+
+/** 檢查新分類名稱：去頭尾空白、不能空白、最多 20 字、不能有換行等控制字元、不能和保留名撞名。 */
+export function validateCategoryName(raw: unknown): { ok: true; value: string } | { ok: false; error: string } {
+  const value = typeof raw === "string" ? raw.trim() : "";
+  if (!value) return { ok: false, error: "請輸入分類名稱" };
+  if ([...value].length > CATEGORY_NAME_MAX) return { ok: false, error: `分類名稱最多 ${CATEGORY_NAME_MAX} 字` };
+  if (/[\u0000-\u001f\u007f]/.test(value)) return { ok: false, error: "分類名稱不能有換行或特殊字元" };
+  if (RESERVED_CATEGORY_NAMES.includes(value)) return { ok: false, error: `「${value}」是系統用的名稱，請換一個分類名稱` };
+  return { ok: true, value };
+}
+
+/** 依固定順序排好的分類名稱：演出筆記、看笑營運、自訂分類（依建立順序）、未分類筆記。 */
+export function orderedCategories(custom: readonly string[] = []): string[] {
+  const extra = custom.filter((c, i) => c !== OPS_NOTES && isExtraNoteCategory(c) && custom.indexOf(c) === i);
+  return [SHOW_NOTES, OPS_NOTES, ...extra, OTHER_NOTES];
+}
 
 export const NOTE_MAX_LENGTH = 4000;
 
@@ -36,16 +58,20 @@ export type NoteFilter =
 
 export function noteCategory(show: unknown, customCategory?: string | null): NoteCategory {
   if (show) return SHOW_NOTES;
-  return isExtraNoteCategory(customCategory) ? OPS_NOTES : OTHER_NOTES;
+  return isExtraNoteCategory(customCategory) ? customCategory : OTHER_NOTES;
 }
 
-/** 分類文字（新值或舊值）轉成篩選條件；不認得回 null。legacy＝用了舊寫法（網頁會導向新網址）。 */
-export function parseCategoryInput(raw: string): { filter: NoteFilter; legacy: boolean } | null {
+/**
+ * 分類文字（新值或舊值）轉成篩選條件；不認得回 null。legacy＝用了舊寫法（網頁會導向新網址）。
+ * known：目前有的自訂分類；不給（網頁網址）時，任何格式正確的名稱都當成分類（不存在就是空清單）。
+ */
+export function parseCategoryInput(raw: string, known?: readonly string[]): { filter: NoteFilter; legacy: boolean } | null {
   const v = raw.trim();
   if (!v) return null;
-  if (isNoteCategory(v)) return { filter: { kind: "category", category: v }, legacy: false };
+  if ((NOTE_CATEGORIES as readonly string[]).includes(v)) return { filter: { kind: "category", category: v }, legacy: false };
   if (LEGACY_UNCATEGORIZED.has(v)) return { filter: { kind: "category", category: OTHER_NOTES }, legacy: true };
   if (isShowSeries(v)) return { filter: { kind: "series", series: v }, legacy: true };
+  if (isExtraNoteCategory(v) && (!known || known.includes(v))) return { filter: { kind: "category", category: v }, legacy: false };
   return null;
 }
 
@@ -83,8 +109,8 @@ function compareShowNewestFirst(a: Pick<ShowOption, "performanceDate" | "name">,
   return a.name.localeCompare(b.name, "zh-Hant");
 }
 
-/** 三個分類（固定順序，含 0 則）與「這份清單裡有筆記」的演出，各附筆數；演出最新場次在前。 */
-export function noteFilterOptions(notes: NoteLike[], shows: ShowLike[]): { categories: CategoryOption[]; shows: ShowOption[] } {
+/** 所有分類（固定順序，含 0 則；自訂分類照 custom 的順序）與「這份清單裡有筆記」的演出，各附筆數；演出最新場次在前。 */
+export function noteFilterOptions(notes: NoteLike[], shows: ShowLike[], custom: readonly string[] = []): { categories: CategoryOption[]; shows: ShowOption[] } {
   const byId = new Map(shows.map((s) => [s.id, s]));
   const perCategory = new Map<NoteCategory, number>();
   const perShow = new Map<string, number>();
@@ -98,7 +124,10 @@ export function noteFilterOptions(notes: NoteLike[], shows: ShowLike[]): { categ
     return { id, name: s.name, performanceDate: s.performanceDate, series: seriesOf(s), count };
   });
   showOptions.sort(compareShowNewestFirst);
-  return { categories: NOTE_CATEGORIES.map((category) => ({ category, count: perCategory.get(category) ?? 0 })), shows: showOptions };
+  // 筆記上有、但分類清單沒傳進來的自訂分類也列出來（不會漏掉筆記）
+  const seen = [...perCategory.keys()].filter((c) => !(NOTE_CATEGORIES as readonly string[]).includes(c) && !custom.includes(c));
+  const categories = orderedCategories([...custom, ...seen]).map((category) => ({ category, count: perCategory.get(category) ?? 0 }));
+  return { categories, shows: showOptions };
 }
 
 /** 篩選條件在畫面上的名稱（工具列狀態、空清單提示）；null＝全部筆記；找不到那場演出時用「這場演出」。 */
@@ -419,7 +448,7 @@ export function parseNoteCard(text: string): NoteCardPreview {
   };
 }
 
-/** 筆記頁網址：cat（演出筆記｜看笑營運｜未分類筆記）或 show（演出 id）、archived=1、sort（預設最近更新不寫）、q。 */
+/** 筆記頁網址：cat（演出筆記｜看笑營運｜自訂分類｜未分類筆記）或 show（演出 id）、archived=1、sort（預設最近更新不寫）、q。 */
 export function ideasHref(o: { archived?: boolean; filter?: NoteFilter | null; sort?: NoteSort; q?: string } = {}): string {
   const q = new URLSearchParams();
   if (o.filter?.kind === "show") q.set("show", o.filter.showId);
@@ -484,5 +513,7 @@ export function noteExcerpt(text: string, max = 80): string {
   return chars.length > max ? `${chars.slice(0, max).join("")}…` : flat;
 }
 
-export const NOTE_CATEGORY_ERROR = `分類只能是：${NOTE_CATEGORIES.join("、")}`;
+/** 分類不認得時的錯誤訊息（列出目前所有分類）。 */
+export const noteCategoryError = (custom: readonly string[] = []) => `分類只能是：${orderedCategories(custom).join("、")}`;
+export const NOTE_CATEGORY_ERROR = noteCategoryError();
 export const showNotFound = (input: string) => `找不到這場演出：${input.trim()}`;

@@ -1,10 +1,15 @@
-// 最後更新：2026-12-14 10:10（台北時間）
-// 誰幫忙的：OpenBot／Claude Opus 5.5
-// 修改摘要：第八輪：詳情長標題改測完整首行且內文不重複；補相對時間、搜尋命中標示／前後文、場次短名標籤測試。第六輪：補詳情視窗標題／內容拆法測試。第五輪：演出清單測試改成「即將演出＋今年／其他年份收彈窗」與搜尋。第四輪：預設排序改回最近更新，補演出清單分組（即將演出＋年份＋搜尋）與三場快捷演出測試。第三輪：測試改成三分類（演出筆記／看笑營運／未分類筆記）、舊參數相容導向、最近演出三區（尚未演出→其他筆記→已演完）依場次分組。
+// 最後更新：2026-12-14 16:05（台北時間）
+// 誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
+// 修改摘要：自訂分類：分類可以是自訂名稱（篩選、選項順序、API 不認得的分類、名稱檢查與保留名）。第八輪：詳情長標題改測完整首行且內文不重複；補相對時間、搜尋命中標示／前後文、場次短名標籤測試。第六輪：補詳情視窗標題／內容拆法測試。第五輪：演出清單測試改成「即將演出＋今年／其他年份收彈窗」與搜尋。第四輪：預設排序改回最近更新，補演出清單分組（即將演出＋年份＋搜尋）與三場快捷演出測試。第三輪：測試改成三分類（演出筆記／看笑營運／未分類筆記）、舊參數相容導向、最近演出三區（尚未演出→其他筆記→已演完）依場次分組。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  EXTRA_NOTE_CATEGORIES,
+  CATEGORY_NAME_MAX,
+  isExtraNoteCategory,
+  noteCategoryError,
+  orderedCategories,
+  RESERVED_CATEGORY_NAMES,
+  validateCategoryName,
   filterNotes,
   groupNotesByNearestShow,
   ideasHref,
@@ -51,15 +56,42 @@ const notes = [
 ];
 const ids = (list: { id: string }[]) => list.map((n) => n.id);
 
-test("分類只有三個：有演出＝演出筆記、沒演出標看笑營運＝看笑營運、其餘＝未分類筆記", () => {
+test("分類：有演出＝演出筆記、沒演出標看笑營運或自訂分類＝那個分類、其餘＝未分類筆記", () => {
   assert.deepEqual(NOTE_CATEGORIES, ["演出筆記", "看笑營運", "未分類筆記"]);
-  assert.deepEqual(EXTRA_NOTE_CATEGORIES, ["看笑營運"]);
   assert.equal(noteCategory(NOV), "演出筆記");
   assert.equal(noteCategory("s-sp"), "演出筆記");
   assert.equal(noteCategory(NOV, "看笑營運"), "演出筆記"); // 有演出以演出為準
   assert.equal(noteCategory(null, "看笑營運"), "看笑營運");
   assert.equal(noteCategory(null), "未分類筆記");
-  assert.equal(noteCategory(null, "廠商資訊"), "未分類筆記");
+  assert.equal(noteCategory(null, "廠商資訊"), "廠商資訊"); // 自訂分類
+  assert.equal(noteCategory("s-sp", "廠商資訊"), "演出筆記");
+  assert.equal(noteCategory(null, "演出筆記"), "未分類筆記"); // 保留名不是自訂分類
+  assert.equal(noteCategory(null, ""), "未分類筆記");
+});
+
+test("自訂分類名稱：去頭尾空白、1～20 字、不能有換行、不能用保留名", () => {
+  assert.deepEqual(validateCategoryName("  募資  "), { ok: true, value: "募資" });
+  assert.deepEqual(validateCategoryName("字".repeat(CATEGORY_NAME_MAX)), { ok: true, value: "字".repeat(20) });
+  assert.equal(validateCategoryName("字".repeat(21)).ok, false);
+  assert.equal(validateCategoryName("   ").ok, false);
+  assert.equal(validateCategoryName(null).ok, false);
+  assert.equal(validateCategoryName("第一行\n第二行").ok, false);
+  for (const r of ["演出筆記", "未分類筆記", "全部", "全部筆記", "已封存", "未分演出", "其他", "其他筆記", "看我笑話", "現代問題維修中心", "專場"]) {
+    assert.ok(RESERVED_CATEGORY_NAMES.includes(r), r);
+    const out = validateCategoryName(` ${r} `);
+    assert.equal(out.ok, false, r);
+    if (!out.ok) assert.match(out.error, /系統用的名稱/);
+  }
+  assert.equal(validateCategoryName("看笑營運").ok, true);
+  assert.equal(isExtraNoteCategory("看笑營運"), true);
+  assert.equal(isExtraNoteCategory(" 募資"), false, "沒 trim 的不收");
+  assert.equal(isExtraNoteCategory("演出筆記"), false);
+  assert.equal(isExtraNoteCategory(3), false);
+});
+
+test("分類順序：演出筆記、看笑營運、自訂（依傳入順序、去重）、未分類筆記；錯誤訊息列出全部", () => {
+  assert.deepEqual(orderedCategories(["看笑營運", "募資", "廠商", "募資", "演出筆記"]), ["演出筆記", "看笑營運", "募資", "廠商", "未分類筆記"]);
+  assert.equal(noteCategoryError(["看笑營運", "募資"]), "分類只能是：演出筆記、看笑營運、募資、未分類筆記");
 });
 
 test("篩選：演出筆記、單一場次、看笑營運、未分類筆記、API 舊的演出類別與沒篩", () => {
@@ -80,7 +112,10 @@ test("分類文字：新值與舊值（未分演出、其他、其他筆記、�
   assert.deepEqual(parseCategoryInput("其他筆記"), { filter: { kind: "category", category: "未分類筆記" }, legacy: true });
   assert.deepEqual(parseCategoryInput("未分演出"), { filter: { kind: "category", category: "未分類筆記" }, legacy: true });
   assert.deepEqual(parseCategoryInput("專場"), { filter: { kind: "series", series: "專場" }, legacy: true });
-  assert.equal(parseCategoryInput("廠商資訊"), null);
+  // 自訂分類：給了已知清單就只認清單裡的；沒給（網頁網址）就任何合法名稱都當分類
+  assert.equal(parseCategoryInput("廠商資訊", ["看笑營運"]), null);
+  assert.deepEqual(parseCategoryInput("廠商資訊", ["看笑營運", "廠商資訊"]), { filter: { kind: "category", category: "廠商資訊" }, legacy: false });
+  assert.deepEqual(parseCategoryInput("廠商資訊"), { filter: { kind: "category", category: "廠商資訊" }, legacy: false });
   assert.equal(parseCategoryInput("  "), null);
 });
 
@@ -90,7 +125,8 @@ test("網頁網址參數：show 優先、舊的演出類別在網頁當演出筆
   assert.deepEqual(parseNoteFilter({ cat: "看我笑話" }), { kind: "category", category: "演出筆記" });
   assert.deepEqual(parseNoteFilter({ cat: "未分演出" }), { kind: "category", category: "未分類筆記" });
   assert.deepEqual(parseNoteFilter({ cat: "看笑營運" }), { kind: "category", category: "看笑營運" });
-  assert.equal(parseNoteFilter({ cat: "亂寫" }), null);
+  assert.deepEqual(parseNoteFilter({ cat: "募資" }), { kind: "category", category: "募資" }); // 自訂分類（不存在由頁面導回全部）
+  assert.equal(parseNoteFilter({ cat: "字".repeat(21) }), null);
   assert.equal(parseNoteFilter({}), null);
   assert.equal(parseNoteFilter({ show: "  " }), null);
   assert.deepEqual(parseNoteFilter({ cat: ["其他", "專場"] }), { kind: "category", category: "未分類筆記" });
@@ -109,6 +145,18 @@ test("篩選清單選項：三分類固定順序含 0 則、只列有筆記的�
     ["第 2 季 11 月號", 2, "看我笑話"],
   ]);
   assert.deepEqual(noteFilterOptions([], SHOWS).categories.map((c) => c.count), [0, 0, 0]);
+  // 自訂分類：傳入的清單（含 0 則）排在看笑營運後面；筆記上有但清單沒有的也列出
+  const withCustom = [...notes, { id: "F", showId: null, category: "募資" }, { id: "G", showId: null, category: "廠商" }];
+  const custom = noteFilterOptions(withCustom, SHOWS, ["看笑營運", "募資", "空分類"]);
+  assert.deepEqual(custom.categories, [
+    { category: "演出筆記", count: 2 },
+    { category: "看笑營運", count: 1 },
+    { category: "募資", count: 1 },
+    { category: "空分類", count: 0 },
+    { category: "廠商", count: 1 },
+    { category: "未分類筆記", count: 1 },
+  ]);
+  assert.deepEqual(ids(filterNotes([...notes, { id: "F", showId: null, category: "募資" }], { kind: "category", category: "募資" }, BY_ID)), ["F"]);
 });
 
 test("篩選名稱：全部筆記、三分類、場次名與找不到時防呆名稱", () => {
@@ -150,7 +198,8 @@ test("舊網址安全導回：v=、pick=、舊 cat 值、看不懂的參數都�
   assert.equal(n({ v: "archived", show: "s-nov" }), "/ideas?show=s-nov&archived=1");
   assert.equal(n({ cat: "未分演出" }), `/ideas?cat=${encodeURIComponent("未分類筆記")}`);
   assert.equal(n({ cat: "看我笑話" }), `/ideas?cat=${encodeURIComponent("演出筆記")}`);
-  assert.equal(n({ cat: "廠商資訊" }), "/ideas");
+  assert.equal(n({ cat: "廠商資訊" }), null); // 自訂分類名稱格式正確：網址照留（不存在的分類由頁面導回全部）
+  assert.equal(n({ cat: "字".repeat(21) }), "/ideas");
   assert.equal(n({ pick: "shows" }), "/ideas");
   assert.equal(n({ sort: "weird" }), "/ideas");
   assert.equal(n({ sort: "nearest_show" }), null);

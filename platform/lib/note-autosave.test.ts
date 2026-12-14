@@ -1,9 +1,9 @@
-// 最後更新：2026-12-14 10:25（台北時間）
-// 誰幫忙的：OpenBot／Claude Opus 5.5
-// 修改摘要：第八輪新增：自動儲存核心的測試（停頓才送、只建一則、送出中再打字不亂序、關閉立刻存、離線重試、衝突不覆蓋、草稿還原規則、新增 id 先產生且寫進草稿）。
+// 最後更新：2026-12-14 16:10（台北時間）
+// 誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
+// 修改摘要：審查補修：每個請求帶 userId、回 401（帳號換了）時停止重試且草稿留著；自訂分類的送出欄位與舊草稿（ops）還原。第八輪新增：自動儲存核心的測試（停頓才送、只建一則、送出中再打字不亂序、關閉立刻存、離線重試、衝突不覆蓋、草稿還原規則、新增 id 先產生且寫進草稿）。
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isRestorable, NoteSaver, parseDraft, toSaveFields, type SaveRequest, type SaveResult, type SaverDeps } from "./note-autosave.ts";
+import { isRestorable, NoteSaver, parseDraft, toSaveFields, type NoteDraftValue, type SaveRequest, type SaveResult, type SaverDeps } from "./note-autosave.ts";
 
 function harness(opts: { fail?: (req: SaveRequest, n: number) => SaveResult | null } = {}) {
   let clock = 0;
@@ -60,11 +60,17 @@ function harness(opts: { fail?: (req: SaveRequest, n: number) => SaveResult | nu
   };
 }
 
-const v = (text: string, scope: "show" | "ops" | "other" = "other", showId: string | null = null) => ({ text, scope, showId });
+/** ops＝看笑營運（scope=category）；cat:名稱＝自訂分類。 */
+const v = (text: string, scope: "show" | "ops" | "other" | `cat:${string}` = "other", showId: string | null = null): NoteDraftValue =>
+  scope === "ops"
+    ? { text, scope: "category", showId, category: "看笑營運" }
+    : scope.startsWith("cat:")
+      ? { text, scope: "category", showId, category: scope.slice(4) }
+      : { text, scope: scope as "show" | "other", showId };
 
 test("新增：空白不建立；打字停頓 900ms 才送一次（連續輸入只送最後內容）", async () => {
   const h = harness();
-  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", isNew: true, id: null, baseUpdatedAt: null, serverValue: null, value: v("") });
+  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", userId: "U_me", isNew: true, id: null, baseUpdatedAt: null, serverValue: null, value: v("") });
   assert.equal(s.status, "idle", "空白新增一打開不是儲存中");
   s.update(v("   "));
   await h.advance(2000);
@@ -89,7 +95,7 @@ test("新增：空白不建立；打字停頓 900ms 才送一次（連續輸入�
 
 test("建立的請求還在送時又打字：等它回來再用 id 更新，不會建出兩則；更新帶上次的 updated_at", async () => {
   const h = harness();
-  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", isNew: true, id: null, baseUpdatedAt: null, serverValue: null, value: v("") });
+  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", userId: "U_me", isNew: true, id: null, baseUpdatedAt: null, serverValue: null, value: v("") });
   s.update(v("第一版"));
   await h.advance(900);
   assert.equal(h.sent.length, 1);
@@ -109,7 +115,7 @@ test("建立的請求還在送時又打字：等它回來再用 id 更新，不�
 
 test("關閉時（flush）不等停頓立刻送，回傳的 promise 在存好後才結束", async () => {
   const h = harness();
-  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", isNew: true, id: null, baseUpdatedAt: null, serverValue: null, value: v("") });
+  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", userId: "U_me", isNew: true, id: null, baseUpdatedAt: null, serverValue: null, value: v("") });
   s.update(v("打完就按 Esc"));
   let done = false;
   void s.flush().then(() => (done = true));
@@ -122,7 +128,7 @@ test("關閉時（flush）不等停頓立刻送，回傳的 promise 在存好後
 
 test("離線：狀態變 offline、草稿保留、依序重試；恢復後存成功並刪草稿", async () => {
   const h = harness();
-  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", isNew: true, id: null, baseUpdatedAt: null, serverValue: null, value: v("") });
+  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", userId: "U_me", isNew: true, id: null, baseUpdatedAt: null, serverValue: null, value: v("") });
   s.update(v("斷網時寫的"));
   await h.advance(900);
   await h.respond({ ok: false, kind: "offline" });
@@ -143,7 +149,7 @@ test("離線：狀態變 offline、草稿保留、依序重試；恢復後存成
 test("send 直接丟錯（例如 fetch 斷線）也當離線處理", async () => {
   const h = harness();
   h.deps.send = () => Promise.reject(new TypeError("Failed to fetch"));
-  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", isNew: true, id: null, baseUpdatedAt: null, serverValue: null, value: v("") });
+  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", userId: "U_me", isNew: true, id: null, baseUpdatedAt: null, serverValue: null, value: v("") });
   s.update(v("x"));
   await h.advance(900);
   assert.equal(s.status, "offline");
@@ -151,7 +157,7 @@ test("send 直接丟錯（例如 fetch 斷線）也當離線處理", async () =>
 
 test("衝突（別的分頁改過）：不自動覆蓋，草稿留著；使用者選覆蓋才帶 force 再送", async () => {
   const h = harness();
-  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", isNew: false, id: "n1", baseUpdatedAt: "t0", serverValue: v("原文"), value: v("原文") });
+  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", userId: "U_me", isNew: false, id: "n1", baseUpdatedAt: "t0", serverValue: v("原文"), value: v("原文") });
   assert.equal(s.status, "idle");
   s.update(v("原文改"));
   await h.advance(900);
@@ -172,7 +178,7 @@ test("衝突（別的分頁改過）：不自動覆蓋，草稿留著；使用�
 
 test("編輯：改回原文不用送；清空內容不存（狀態 empty）", async () => {
   const h = harness();
-  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", isNew: false, id: "n1", baseUpdatedAt: "t0", serverValue: v("原文", "ops"), value: v("原文", "ops") });
+  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", userId: "U_me", isNew: false, id: "n1", baseUpdatedAt: "t0", serverValue: v("原文", "ops"), value: v("原文", "ops") });
   s.update(v("原文改", "ops"));
   s.update(v("原文", "ops"));
   await h.advance(2000);
@@ -193,7 +199,7 @@ test("分類：演出筆記沒選場次時，新增存成未分類、編輯保�
 
 test("還原的草稿和伺服器不同：一打開就排程存", async () => {
   const h = harness();
-  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", isNew: false, id: "n1", baseUpdatedAt: "t0", serverValue: v("舊"), value: v("草稿內容") });
+  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", userId: "U_me", isNew: false, id: "n1", baseUpdatedAt: "t0", serverValue: v("舊"), value: v("草稿內容") });
   assert.equal(s.status, "pending");
   await h.advance(900);
   assert.equal(h.sent.length, 1);
@@ -213,7 +219,7 @@ test("草稿還原規則：自己分頁的可還原；別的分頁要超過 8 �
 
 test("新增：瀏覽器先產生的 newId 會帶在建立請求並寫進草稿；建立後改用 id 更新", async () => {
   const h = harness();
-  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", isNew: true, id: null, newId: "u-1", baseUpdatedAt: null, serverValue: null, value: v("") });
+  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", userId: "U_me", isNew: true, id: null, newId: "u-1", baseUpdatedAt: null, serverValue: null, value: v("") });
   s.update(v("關分頁前"));
   assert.equal(parseDraft(h.store.get("d") ?? null)?.newId, "u-1");
   await h.advance(900);
@@ -225,4 +231,62 @@ test("新增：瀏覽器先產生的 newId 會帶在建立請求並寫進草稿�
   assert.equal(h.sent[1].id, "u-1");
   assert.equal(h.sent[1].newId, null);
   assert.equal(s.createdId, "u-1");
+});
+
+test("每個請求都帶開表單時的登入者 userId", async () => {
+  const h = harness();
+  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", userId: "U_me", isNew: true, id: null, newId: "u-1", baseUpdatedAt: null, serverValue: null, value: v("") });
+  s.update(v("一"));
+  await h.advance(900);
+  assert.equal(h.sent[0].userId, "U_me");
+  await h.respond();
+  s.update(v("一二"));
+  await h.advance(900);
+  assert.equal(h.sent[1].userId, "U_me");
+  assert.equal(h.sent[1].id, "new-1", "建立後改用 id 更新");
+});
+
+test("另一個分頁換了帳號：伺服器回 401（invalid）→ 停止重試、不再送出、草稿留著", async () => {
+  const h = harness();
+  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", userId: "U_old", isNew: false, id: "n1", baseUpdatedAt: "t0", serverValue: v("原文"), value: v("原文") });
+  s.update(v("原文改"));
+  await h.advance(900);
+  assert.equal(h.sent.length, 1);
+  assert.equal(h.sent[0].userId, "U_old");
+  await h.respond({ ok: false, kind: "invalid", message: "登入的帳號換了，請重新整理" });
+  assert.equal(s.status, "error");
+  assert.equal(s.message, "登入的帳號換了，請重新整理");
+  assert.ok(h.store.has("d"), "草稿要留著");
+  assert.equal(JSON.parse(h.store.get("d")!).text, "原文改");
+  // 背景不會再重試（連線恢復、等很久都一樣）
+  s.retryNow();
+  await h.advance(60_000);
+  assert.equal(h.sent.length, 1);
+  assert.equal(s.hasUnsaved(), true);
+  await s.whenIdle(); // 不會卡住關閉
+});
+
+test("伺服器回 400（演出或分類不存在）：也是 invalid，不會每 30 秒無限重試", async () => {
+  const h = harness();
+  const s = new NoteSaver(h.deps, { draftKey: "d", tab: "A", userId: "U_me", isNew: true, id: null, newId: "u-2", baseUpdatedAt: null, serverValue: null, value: v("", "show", "s-gone") });
+  s.update(v("內容", "show", "s-gone"));
+  await h.advance(900);
+  await h.respond({ ok: false, kind: "invalid", message: "找不到這場演出" });
+  await h.advance(120_000);
+  assert.equal(h.sent.length, 1);
+  assert.equal(s.status, "error");
+  assert.ok(h.store.has("d"));
+});
+
+test("自訂分類：送出 category＝分類名稱；舊草稿 scope=ops 還原成看笑營運", () => {
+  assert.deepEqual(toSaveFields(v("a", "cat:募資"), true), { text: "a", setScope: true, showId: null, category: "募資" });
+  assert.deepEqual(toSaveFields({ text: "a", scope: "category", showId: null, category: null }, true), { text: "a", setScope: true, showId: null, category: null });
+  const legacy = parseDraft(JSON.stringify({ v: 1, tab: "A", at: 1, id: null, newId: null, base: null, text: "舊", scope: "ops", showId: null }));
+  assert.equal(legacy?.scope, "category");
+  assert.equal(legacy?.category, "看笑營運");
+  const custom = parseDraft(JSON.stringify({ v: 1, tab: "A", at: 1, id: null, newId: null, base: null, text: "新", scope: "category", showId: null, category: "募資" }));
+  assert.equal(custom?.scope, "category");
+  assert.equal(custom?.category, "募資");
+  const broken = parseDraft(JSON.stringify({ v: 1, tab: "A", at: 1, text: "壞", scope: "category" }));
+  assert.equal(broken?.scope, "other");
 });

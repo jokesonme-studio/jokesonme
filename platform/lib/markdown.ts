@@ -1,6 +1,3 @@
-// 最後更新：2026-12-14 08:08（台北時間）
-// 誰幫忙的：看笑小柏 worker（Antigravity）
-// 修改摘要：移除圖片區塊解析，恢復純文字與連結 Markdown 子集。
 // 靈感內容的 Markdown 子集（spec idea-library「Idea text renders Markdown」）。
 // 只產生資料結構，由 components/rich-text.tsx 用 React 元素畫出來；不產生 HTML 字串，原始 HTML 一律當文字。
 

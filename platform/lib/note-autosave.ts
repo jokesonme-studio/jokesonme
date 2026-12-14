@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 10:25（台北時間）
-// 誰幫忙的：OpenBot／Claude Opus 5.5
-// 修改摘要：第八輪新增：筆記「打到哪裡、存到哪裡」自動儲存的核心（停頓後存、關閉立刻存、一次只送一個請求、失敗自動重試、localStorage 草稿、兩個分頁同時改的衝突偵測）；新增時先在瀏覽器產生筆記 id（newId），關分頁時送出的建立請求或還原草稿重送都不會建出第二則。
+// 最後更新：2026-12-14 15:20（台北時間）
+// 誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
+// 修改摘要：審查補修：每個請求帶上開表單時的登入者 userId（另一個分頁換帳號後，背景重試會被伺服器以 401 擋下、停止重試、草稿留著）；分類改成可以是看笑營運或自訂分類（scope=category＋category 名稱，舊草稿 ops 照樣還原）。第八輪新增：筆記「打到哪裡、存到哪裡」自動儲存的核心（停頓後存、關閉立刻存、一次只送一個請求、失敗自動重試、localStorage 草稿、兩個分頁同時改的衝突偵測）；新增時先在瀏覽器產生筆記 id（newId），關分頁時送出的建立請求或還原草稿重送都不會建出第二則。
 //
 // 純邏輯，不碰 React 與資料庫；送出方式（fetch）、儲存空間（localStorage）與計時器都由呼叫端注入，方便單元測試。
 // 規則：
@@ -9,14 +9,18 @@
 // - 一次只會有一個請求在路上；回來後若內容又變了才再送下一個（快速連續輸入、關閉時剛好在存都不會亂序覆蓋）。
 // - 每次變更先寫 localStorage 草稿；伺服器確認存到最新內容才刪草稿。下次打開若還有草稿，就是沒存成功的內容。
 // - 更新時帶上次看到的 updated_at；伺服器發現別處（另一個分頁）改過就回衝突，不會默默蓋掉，改成讓使用者決定。
+// - 每個請求帶開表單時的登入者 userId：同一台裝置在別的分頁換了帳號，伺服器回 401（invalid），不會用新帳號的身分寫入。
 import type { ExtraNoteCategory } from "./note-filter.ts";
 
-export type NoteScope = "show" | "ops" | "other";
+/** show＝演出筆記；category＝看笑營運或自訂分類（名稱在 category）；other＝未分類筆記。 */
+export type NoteScope = "show" | "category" | "other";
 
-/** 表單目前的內容（含畫面上的分類選擇；演出筆記但還沒選場次時 showId 是 null）。 */
-export type NoteDraftValue = { text: string; scope: NoteScope; showId: string | null };
+/** 表單目前的內容（含畫面上的分類選擇；演出筆記但還沒選場次時 showId 是 null；scope=category 時 category 是分類名稱）。 */
+export type NoteDraftValue = { text: string; scope: NoteScope; showId: string | null; category?: string | null };
 
 export type SaveRequest = {
+  /** 開表單時的登入者；伺服器比對目前登入的帳號，不同就回 401。 */
+  userId: string;
   id: string | null;
   /** 還沒建立過時，瀏覽器先產生的筆記 id（伺服器用它建立；已存在就當更新，重送不會重複建立）。 */
   newId: string | null;
@@ -54,6 +58,7 @@ export type StoredDraft = {
   text: string;
   scope: NoteScope;
   showId: string | null;
+  category?: string | null;
 };
 
 export type SaverStorage = { get(key: string): string | null; set(key: string, value: string): void; remove(key: string): void };
@@ -71,6 +76,8 @@ export type SaverDeps = {
 export type SaverInit = {
   draftKey: string;
   tab: string;
+  /** 開表單時的登入者 id（每個請求都會帶上）。 */
+  userId: string;
   /** 新增流程（第一次存＝建立；演出筆記沒選場次時存成未分類筆記）。 */
   isNew: boolean;
   id: string | null;
@@ -99,7 +106,7 @@ export function toSaveFields(value: NoteDraftValue, isNew: boolean): Pick<SaveRe
     // 演出筆記但還沒選場次：新增先存成未分類筆記（不丟字）；編輯先保留原本的分類
     return isNew ? { text, setScope: true, showId: null, category: null } : { text, setScope: false, showId: null, category: null };
   }
-  return { text, setScope: true, showId: null, category: value.scope === "ops" ? OPS : null };
+  return { text, setScope: true, showId: null, category: value.scope === "category" ? (value.category?.trim() || null) : null };
 }
 
 function sameFields(a: ReturnType<typeof toSaveFields>, b: ReturnType<typeof toSaveFields> | null): boolean {
@@ -114,11 +121,14 @@ export function parseDraft(raw: string | null): StoredDraft | null {
   try {
     const d = JSON.parse(raw) as Partial<StoredDraft>;
     if (d?.v !== 1 || typeof d.text !== "string" || typeof d.tab !== "string" || typeof d.at !== "number") return null;
-    const scope: NoteScope = d.scope === "show" || d.scope === "ops" ? d.scope : "other";
+    // 舊草稿（scope=ops）＝看笑營運
+    const legacyScope = (d as { scope?: unknown }).scope;
+    const category = legacyScope === "ops" ? OPS : typeof d.category === "string" && d.category.trim() ? d.category : null;
+    const scope: NoteScope = legacyScope === "show" ? "show" : (legacyScope === "category" || legacyScope === "ops") && category ? "category" : "other";
     return {
       v: 1, tab: d.tab, at: d.at, id: typeof d.id === "string" ? d.id : null, newId: typeof d.newId === "string" ? d.newId : null,
       base: typeof d.base === "string" ? d.base : null,
-      text: d.text, scope, showId: typeof d.showId === "string" ? d.showId : null,
+      text: d.text, scope, showId: typeof d.showId === "string" ? d.showId : null, category: scope === "category" ? category : null,
     };
   } catch {
     return null;
@@ -141,6 +151,7 @@ export class NoteSaver {
   readonly isNew: boolean;
   readonly draftKey: string;
   readonly newId: string | null;
+  readonly userId: string;
 
   private deps: SaverDeps;
   private tab: string;
@@ -165,6 +176,7 @@ export class NoteSaver {
     this.draftKey = init.draftKey;
     this.id = init.id;
     this.newId = init.newId ?? null;
+    this.userId = init.userId;
     this.base = init.baseUpdatedAt;
     this.value = init.value;
     this.server = init.serverValue ? toSaveFields(init.serverValue, false) : null;
@@ -282,7 +294,7 @@ export class NoteSaver {
       this.setStatus(this.id ? "empty" : "idle");
       return this.settle();
     }
-    const req: SaveRequest = { id: this.id, newId: this.id ? null : this.newId, ...fields, baseUpdatedAt: this.base, force: this.forceNext };
+    const req: SaveRequest = { userId: this.userId, id: this.id, newId: this.id ? null : this.newId, ...fields, baseUpdatedAt: this.base, force: this.forceNext };
     const keepalive = this.keepaliveNext;
     this.keepaliveNext = false;
     this.setStatus("saving");
@@ -335,7 +347,7 @@ export class NoteSaver {
       }, delay);
       return this.settle();
     }
-    // invalid / gone：不自動重試，草稿留著
+    // invalid（含 401 登入過期或帳號換了、400 演出／分類不存在）／gone：不自動重試，草稿留著
     this.message = res.message ?? (res.kind === "gone" ? "這則筆記已不存在" : "沒有存成功");
     this.setStatus("error");
     return this.settle();

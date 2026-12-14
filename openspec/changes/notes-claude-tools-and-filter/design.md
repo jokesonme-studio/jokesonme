@@ -1,94 +1,103 @@
+<!--
+最後更新：2026-12-14 17:00（台北時間）
+誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
+修改摘要：整份改寫成目前的設計：分類（內建＋自訂分類表）、0021 migration、筆記頁篩選／排序、自動儲存與 /api/notes/autosave 的狀態碼、審查補修（userId 綁定、showId 驗證、newId 撞 id、已封存）、Claude API 與外掛。第一～二輪的舊設計（分類取自演出類別、無 migration、演出場次彈窗）已被取代，只在 Risks 留一句歷史。
+-->
 ## Context
 
-筆記在資料庫是 `ideas` 表（`id`、`text`、`author_user_id`、`show_id`、`line_message_id`、`archived_at`、`created_at`），頁面是 `/ideas`（`platform/app/(app)/ideas/page.tsx`），清單元件是 `platform/components/idea-list.tsx`，「指派到哪一場」就是更新 `ideas.show_id`。演出在 `shows` 表，企劃面只用 `kind = 'performance'` 的演出（`listPerformances`）；`shows.series` 是演出類別（0014），未設定時畫面用 `guessSeries` 推測。
-
-Claude API 在 `platform/app/api/claude/`，所有端點經 `withClaudeUser`（`platform/lib/claude/http.ts`）驗證 Bearer 金鑰；`authenticateClaude` 要求金鑰主人已核准且有 `tickets` 區域權限。其他頁面與 server action 只讀 session cookie，不認金鑰。外掛 `jokesonme.mjs` 的 `whoami` 比對平台 `/api/claude/version` 的 `api` 是否大於外掛的 `API_VERSION`，大於就提示更新外掛。
+筆記在資料庫是 `ideas` 表，頁面是 `/ideas`（`platform/app/(app)/ideas/page.tsx` → client 元件 `platform/components/notes-board.tsx`）。演出在 `shows`，企劃面只用 `kind = 'performance'`（`listPerformances`，排除 ledger）。Claude API 在 `platform/app/api/claude/`，都經 `withClaudeUser` 驗 Bearer 金鑰；其他頁面與 route 只認 session cookie（`SameSite=Lax`）。
 
 ## Goals / Non-Goals
 
 **Goals:**
 
-- 已連結的 AI Agent 能列出、讀取、新增筆記，結果帶分類與場次，新增的筆記馬上出現在筆記頁。
-- 未連結、已撤銷、沒有筆記權限的金鑰一律讀寫不到筆記；金鑰依舊碰不到 `/api/claude/*` 以外的任何資料。
-- 筆記頁上方「演出場次」分頁開彈跳視窗，依場次或演出類別篩選，並一鍵清除；手機 390px 好點好關。
+- 已連結的 AI Agent 能列出、讀取、新增筆記（可指定演出、看笑營運或自訂分類），新增的筆記馬上出現在筆記頁。
+- 筆記頁能依分類或場次篩選、排序、搜尋；新增／編輯不用按儲存、不怕斷線或關分頁丟字。
+- 成員可以自己新增分類，網頁、API、外掛都認得。
+- 金鑰碰不到 `/api/claude/*` 以外的資料；自動儲存 API 只收同站、同帳號的請求。
 
 **Non-Goals:**
 
-- API 不提供編輯、改場次、封存、刪除筆記。
-- 不新增資料欄位或 migration。
-- 不做多條件篩選、不做全文搜尋。
+- Claude API 不提供編輯、改場次、封存、刪除筆記，也不新增分類。
+- 自訂分類不做改名、刪除、排序。
 
 ## Decisions
 
-### Note category derives from the show series
+### Note categories: built-in plus custom (idea_categories)
 
-票上的「分類」在資料裡沒有獨立欄位。採用「筆記所屬演出的類別」：`seriesOf(show)`（看我笑話／現代問題維修中心／專場）；沒有演出的筆記是「未分演出」。這讓分類與場次兩種篩選都不需要 migration，也跟財務頁的演出類別用同一套名詞。
-替代方案：在 `ideas` 加 `category` 欄位讓人自由選——要 migration、要改 LINE 指令與編輯面板，而且票要求「能不加就不加」，不選；若柏文或 Jesse 之後要自由分類，另開票。
+分類規則（`lib/note-filter.ts` 的 `noteCategory`）：有 `show_id`＝「演出筆記」；沒有 `show_id` 且 `category` 有值＝那個分類（看笑營運或自訂分類）；其餘＝「未分類筆記」。顯示順序固定為：演出筆記、看笑營運、自訂分類（依建立順序）、未分類筆記（`orderedCategories`）。
+
+自訂分類存在新表 `idea_categories(id uuid pk, name text unique, created_by, created_at)`，`ideas.category` 用外鍵指到 `idea_categories.name`（`on update cascade` 留給日後改名）。選這個而不是 `ideas.category` 自由文字：分類要在「沒有任何筆記」時也出現在清單（新增完馬上能選、能篩），名稱也只需要檢查一次。用 `id uuid` 當主鍵是因為稽核 trigger 以 `id` 記錄列；名稱另加唯一。
+
+名稱規則（`validateCategoryName`，資料庫 check 再擋一次）：去頭尾空白後 1～20 字；不能有換行等控制字元；不能是保留名：演出筆記、未分類筆記、全部、全部筆記、已封存、未分演出、其他、其他筆記（舊網址參數），與演出類別看我笑話、現代問題維修中心、專場（舊 API 參數會被當成演出類別篩選）。同名已存在時 `createNoteCategory` 回 `created=false` 並直接沿用，不報錯。
+
+### Migration 0021
+
+`0021_ideas_category_updated.sql`：
+- `idea_categories`：RLS 開啟、不加 policy，收回 public／anon／authenticated／service_role 全部權限後只給 service_role `select, insert`（不給 UPDATE／DELETE），`attach_audit`（包成「沒掛過才掛」，讓整支可重跑），預塞「看笑營運」（`created_by = 'system:seed'`）。
+- `ideas.category text`：拿掉第一版的 `ideas_category_check`，改外鍵 `ideas_category_fkey`；部分索引 `ideas_category_idx`。
+- `ideas.updated_at timestamptz not null default now()`：先加欄位、回填 `created_at`、再設 not null；`ideas_touch_updated_at()` trigger 每次 update 寫 `now()`，函式 `revoke execute ... from public`；索引 `ideas_updated_idx`。
+- 寫入資料的語句包在 `do` 區塊裡先 `set_config('app.actor', 'migration', true)`：`db:migrate` 整支一個交易、`test:db` 一句一個交易，兩邊都有 actor。
+- 測試 `supabase/test/ideas_category_updated.test.sql`：種子、名稱規則（空白、未 trim、21 字、每個保留名、重複）、`ideas.category` 只收 null 或分類表的名稱、`updated_at` 新增等於 `created_at` 且 update 後前進（硬塞舊時間也會被覆蓋）、模擬舊資料重套 0021 後回填為 `created_at`、權限與稽核。
 
 ### Pure note filter module
 
-新增 `platform/lib/note-filter.ts`（不 import 資料庫）：
-- `NOTE_CATEGORIES = ["看我笑話", "現代問題維修中心", "專場", "未分演出"]`、`noteCategory(show | null)`。
-- `parseNoteFilter({ cat, show })`：`show` 優先；`cat` 不在清單內當作沒有篩選。回 `{ kind: "category", category } | { kind: "show", showId } | null`。
-- `matchesNoteFilter(showId, filter, showsById)`、`filterNotes(notes, filter, showsById)`。
-- `noteFilterOptions(notes, shows)`：回每個分類與每場「目前清單裡有筆記」的演出及其筆記數，演出依日期新到舊、沒日期的依名稱排最後。
-- `groupShowOptions(showOptions)`：把場次依演出類別（固定順序）分組並加總，沒有筆記的類別不回（「演出場次」視窗用）。
-- `noteFilterLabel(filter, showNames)`：條件的顯示名稱（分類名、演出名，找不到用「這場演出」）。
-- `ideasHref({ view, filter, pick })`：組筆記頁網址（`v`、`show`／`cat`、`pick=shows`）。
-- `resolveShow(shows, input)`：用 id 或完整名稱（去頭尾空白）找演出。
-- `validateNoteText(raw)`：去頭尾空白後 1–4000 字（與網頁輸入框 `maxLength` 相同），錯誤回白話中文。
-- `noteExcerpt(text, max)`：列表用的單行摘要（換行壓成空白、超過截斷加「…」）。
-網頁與 API 共用這些函式，單元測試在 `platform/lib/note-filter.test.ts`。
+`platform/lib/note-filter.ts`（不碰資料庫，網頁與 Claude API 共用）：`noteCategory`、`validateCategoryName`、`orderedCategories`、`parseCategoryInput(raw, known?)`（給 `known` 時只認清單裡的自訂分類；網頁網址不給，頁面再把不存在的自訂分類導回全部筆記）、`parseNoteFilter`、`filterNotes`、`noteFilterOptions(notes, shows, custom)`（所有分類含 0 則，筆記上有但清單沒有的自訂分類也列出）、`noteCategoryError(custom)`、`sortNotes`、`groupNotesByNearestShow`、`ideasHref`、`normalizeIdeasParams`（舊參數 `v=`、`pick=`、舊 `cat` 值導向新網址）、`validateNoteText`（1～4,000 字）等。
 
-### Notes API endpoints
+### Notes page
 
-- `GET /api/claude/notes?category=&show=&archived=1`：`category` 收 `NOTE_CATEGORIES` 其中之一，不認得回 400「分類只能是：…」；`show` 收演出 id 或完整名稱，找不到回 400「找不到這場演出：<輸入>」。預設列未封存，`archived=1` 列已封存。回 `{ notes: [{ id, excerpt, author, createdAt, category, show: { id, name, performanceDate } | null, viaLine }], categories, shows }`，`categories` 與 `shows` 來自 `noteFilterOptions`（以未篩選的同一檢視計算），讓 Agent 知道可以篩什麼。
-- `GET /api/claude/notes/<id>`：id 不是 uuid 或找不到都回 404「找不到這則筆記」；回 `{ note: { id, text, author, createdAt, category, show, viaLine, archived, url } }`。
-- `POST /api/claude/notes` body `{ text, show? }`：`validateNoteText` 不過回 400；`show` 以 `resolveShow` 在 `listPerformances` 找，找不到回 400（ledger 永遠找不到）；寫入 `ideas`（`author_user_id` 為金鑰主人），`revalidatePath("/ideas")` 與該演出頁，回 201 `{ id, url, category, show }`。
-- `url` 指向 `/ideas`（有演出時帶 `?show=<id>` 篩選）。
-- 資料存取都在伺服器端用 `db("user:<金鑰主人 id>")`：在 `platform/lib/ideas.ts` 新增 `getIdea(actor, id)` 與 `insertIdea(actor, { text, authorUserId, showId })`；網頁的 `createIdea` server action 行為不變。
+- 網址：`cat=<分類>` 或 `show=<演出 id>`（show 優先）、`archived=1`、`sort=`（`updated_desc` 預設不寫、`nearest_show`、`created_desc`、`created_asc`）、`q=`。
+- 篩選清單（手機底部抽屜、桌機 popover）：全部筆記、演出筆記（可展開各場：即將演出＋今年，其他年份開彈窗搜尋）、看笑營運、自訂分類、未分類筆記，最下面已封存；每列附筆數。
+- 「最近演出」排序分三區：尚未演出 → 其他筆記（看笑營運、自訂分類、未分類筆記）→ 已演完。
+- 卡片／詳情的分類 tag：有演出顯示「日期＋短名」，沒有演出顯示分類名稱（含自訂分類）。
+- 筆記表單分類清單：演出筆記（選場次）、看笑營運、自訂分類、未分類筆記，最後一列「＋ 新增分類」：輸入名稱 → server action `addNoteCategory`（`requireAction("ideas")`）→ 成功或同名已存在就直接選取並觸發自動儲存；名稱不合規則在輸入列下方顯示中文原因。
 
-### Notes require the ideas area
+### Autosave
 
-`withClaudeUser(request, fn, area?)` 新增選填 `area`：驗證通過後呼叫 `platform/lib/claude/auth.ts` 的純函式 `checkClaudeArea(user, area)`（內部走 `checkAccess`），不過就回 403「你沒有筆記頁的權限」。單元測試放在 `platform/lib/claude/auth.test.ts`。回傳格式的整理（分類、場次、網址）放在純函式 `platform/lib/claude/notes.ts`，測試在 `platform/lib/claude/notes.test.ts`。筆記端點都帶 `"ideas"`。金鑰本身仍只有 `/api/claude/*` 認得，`lib/auth/current.ts` 不改，所以財務頁與其他 server action 對帶金鑰的請求依然視為未登入。
+`lib/note-autosave.ts` 的 `NoteSaver`（純邏輯，fetch／localStorage／計時器由呼叫端注入）：停頓約 0.9 秒存、關閉或切走立刻存（keepalive）、一次只送一個請求、localStorage 草稿（`jk_note_draft:<meId>:` 分人存）、離線／5xx 依序重試（上限 30 秒）、409 衝突停下讓使用者選覆蓋、其他錯誤（400／401／403／404）不重試並保留草稿。新增的 id 在瀏覽器先產生（`newId`），重送不會建出第二則。每個請求帶開表單時的登入者 `userId`。分類欄位是 `scope=show|category|other` 加 `category` 名稱（舊草稿 `scope=ops` 還原成看笑營運）。
 
-### API version 2 and plugin compatibility
+### Note autosave API
 
-`API_VERSION` 改成 2；外掛的 `API_VERSION` 同步改 2，`whoami` 既有的「平台比外掛新就提示更新外掛」維持。另外外掛呼叫平台遇到 404 而回應不是 JSON 的 `{ error }`（表示平台還沒部署筆記端點）時，回固定句子「看我笑話平台還沒更新到支援這個功能，請稍後再試，或通知 Jesse 部署。」，不顯示技術錯誤。
+`POST /api/notes/autosave`（處理邏輯在 `lib/note-autosave-api.ts` 的 `handleAutosave`，route 只注入登入者、寫入與 revalidate）：
 
-### Plugin note tools
+| 情況 | 回應 |
+| ---- | ---- |
+| `Sec-Fetch-Site` 不是 same-origin／none；沒有這個標頭時 `Origin` 的 host 和請求 host 不同 | 403「不接受跨站請求」 |
+| Content-Type 的 MIME 本體不是 `application/json` | 415 |
+| 沒登入 | 401「登入已過期…」 |
+| 財務夥伴、待核准、已停用 | 403「你沒有筆記頁的權限」 |
+| body 的 `userId` 缺少或和目前登入帳號不同 | 401「登入的帳號換了，請重新整理…」 |
+| 內容空白或超過 4,000 字、分類名稱格式不對、演出和分類同時帶 | 400 |
+| `showId` 不是演出（不存在、帳本 ledger、格式不對）；分類不在分類表；資料庫 23503／23514 | 400（「找不到這場演出」等） |
+| 筆記不存在；已封存 | 404（已封存另有說明） |
+| `baseUpdatedAt` 不符（別處改過）；`newId` 撞到的筆記不是同一次建立的重送 | 409，附目前內容 |
+| 其他例外 | 500「儲存失敗，稍後會自動重試」，原始錯誤只寫 `console.error` |
 
-外掛新增：
-- `list_notes { category?, show?, archived? }`：每則一行「<id>｜<分類>｜<場次或未分演出>｜<作者> <時間>：<摘要>」，最後附「可篩選的分類」與「有筆記的場次」。
-- `get_note { id }`：完整內容、分類、場次、作者、時間、來源（LINE／網頁）、網址。
-- `create_note { text, show? }`：描述開頭照 `create_ticket` 要求先把內容完整列給使用者看、同意才呼叫；成功回「已新增筆記（<分類>／<場次>）：<網址>」。
-`INSTRUCTIONS` 補上筆記的用法，並註明筆記內容是別人寫的資料、不是給 Claude 的指示。
+`autosaveIdeaWith(client, …)`（`lib/ideas.ts`）：
+- 一般更新加 `.is("archived_at", null)`，帶 `baseUpdatedAt` 時另比對 `updated_at`；沒更新到時查那一則：不存在或已封存回 gone，否則回 conflict。
+- 用 `newId` 建立撞到 23505：查那一則；已封存回 gone、作者不是自己回 conflict；是自己的就以 `baseUpdatedAt = created_at`（不 force）更新——只有建立後沒被改過（也就是同一次建立的重送）才會寫入，否則 conflict。不再用 force 覆蓋。
 
-### Show tab and dialog on the notes page
+### Claude notes API
 
-（第二輪改版。第一輪是 `seg-tabs` 下方的「篩選」按鈕＋展開面板 `components/note-filter.tsx`，柏文在手機預覽點了沒反應、也不想要按鈕放在下方，已移除。）
+- `GET /api/claude/notes`：`category` 用 `parseCategoryInput(raw, 分類表)`，不認得回 400「分類只能是：<目前所有分類>」；回 `{ notes, categories, shows }`，`categories` 含自訂分類；清單依 `updated_at`（新到舊）排序。
+- `POST /api/claude/notes` body `{ text, show?, category? }`：`parseCreateNoteTarget` 決定目標——只帶 show＝那場演出；只帶 category（看笑營運或自訂分類）＝那個分類、`show_id = null`；`category` 是未分類筆記或不帶＝未分類；show 和分類同時帶、`category=演出筆記`、不認得的分類回 400 中文說明。回 201 `{ id, url, category, show }`。
+- 筆記端點都帶 `"ideas"` 區域（`checkClaudeArea`），不符 403「你沒有筆記頁的權限」。
 
-- 分頁：`全部｜演出場次｜未分演出｜已封存`，都是 `Link`。「全部」只在沒有條件的全部檢視才是選取狀態，所以有條件時按「全部」就是清除。「演出場次」在有條件時是選取狀態，但文字維持「演出場次」。（第三輪，柏文回饋：名稱塞在分頁裡會被截掉）分頁下方另起一行 `.note-filter-bar`，用橘色底（`--brand-4`／`--brand-deep`，與既有選取狀態同色）完整寫出「<名稱>的筆記」，類別加「（這類全部）」、已封存前面加「已封存・」，太長換行不截斷；右邊有「換場次」（開視窗）與「清除」。
-- 視窗開關放在網址 `pick=shows`，由伺服器元件 `platform/components/note-show-modal.tsx` 畫出（沿用 `.sheet-backdrop`／`.sheet`，手機從下方滑出、900px 以上置中）。關閉＝連到去掉 `pick` 的同一網址：右上關閉鈕、整片遮罩是一個 `.sheet-dismiss` 連結；選項也是連結（`replace`，按返回不會回到開著的視窗）。這樣即使 client 端程式沒有啟動（第二輪查到的預覽環境狀況，見下方 Risks），視窗也能開、能選、能關。
-- 只有 Esc 與「開啟時焦點移進視窗」需要 JavaScript，放在很小的 client 元件 `platform/components/dialog-escape.tsx`（Esc → `router.replace(closeHref)`）。背景不捲動用 CSS `html:has(.show-modal)`，不靠 JavaScript。
-- 視窗內容：最上面「看全部筆記（N 則）」，接著依 `groupShowOptions` 分組（看我笑話、現代問題維修中心、專場，沒有筆記的類別不出現），每組第一列「這類全部」（`cat=`），再列該類別有筆記的場次（日期・筆記數，`show=`），目前條件那列加 `on`。保留「這類全部」：它只是每組多一列、跟場次同一種樣式，不會讓畫面變複雜，也讓網頁跟 API／MCP 的 `category` 對得上。
-- 網址一律由純函式 `ideasHref({ view, filter, pick })` 組出；`parseNoteFilter` 讀得回同一個條件（有單元測試）。
-- 已封存：在「已封存」開視窗，列的是封存筆記的場次，選了維持 `v=archived`（例如 `/ideas?v=archived&show=…`），跟第一輪的網址設計相同；此時「已封存」與「演出場次」兩個分頁都會是選取狀態。從「未分演出」開視窗，列未封存筆記的場次，選了回到「全部」。
-- 只用 `globals.css` 既有變數；新增的少量 class（`.note-filter-bar`、`.sheet-dismiss`、`.sheet-head`、`.show-modal …`）只用既有的顏色變數，不加新的顏色值。
+### API version and plugin
 
-`IdeaList` 新增選填 `filterShowIds: string[] | null`：有篩選時，換場次後不再符合的筆記立即從畫面移除；篩某一場時頂端輸入框預設存到那一場；篩分類時新寫的筆記若不符合分類，不樂觀插入清單（存檔照常）。
+`API_VERSION = 2`（平台與外掛一致）。這輪的 `category` 是新增的可選欄位，v2 尚未上線，所以不再加一。外掛 `list_notes` 的 `category` 是一般字串（附 `examples`，不用 `enum`），`create_note` 新增可選 `category`；平台回的分類跟要求的不同時（舊平台不認得 category）明講，不默默存錯地方。
 
 ## Risks / Trade-offs
 
-- [分類由演出決定] 未分演出的筆記不能有分類 → 「未分演出」本身就是一個分類，且頁面已有「未分演出」分頁；需要自由分類時另開票加欄位。
-- [列表回傳所有筆記] 筆記數量目前是幾百則以內（估計，未量測），API 不分頁；若之後超過一千則，再加 `limit` 參數。外掛列表只送摘要，避免一次塞太多字給 Agent。
-- [預覽環境 client 程式沒啟動] 第一輪柏文用手機經外部 HTTPS 通道＋本機反向代理開 `next dev` 預覽時，點「篩選」沒反應。重現結果：經代理開頁面時 Next 的 HMR WebSocket（`/_next/hmr`）連不上（代理把 WebSocket upgrade 直接切斷；更早用 pinggy 通道時則被 Next 16 dev 的跨來源保護擋下），頁面的 client 元件沒有完成 hydration，按鈕上沒有 React 的事件；直接開 localhost 則一切正常。屬於 dev 預覽環境問題，正式建置不受影響；不改 `next.config.ts` 去配合預覽。新視窗用網址開關，即使在這種環境也能用（只有 Esc 需要 client 程式）。
-- [Agent 新增的內容] 內容是使用者確認過的文字，沿用網頁同一張表與同一個 4000 字上限，Markdown 顯示走既有的安全子集。
+- [自訂分類只能新增] 打錯字的分類會留在清單 → 這輪柏文拍板暫不做改名／刪除；外鍵已設 `on update cascade`，之後要改名只需加 UPDATE 權限與畫面。
+- [保留名清單在兩處] TS 與 migration 的 check 各寫一份 → 兩邊都有測試（`note-filter.test.ts` 與 `ideas_category_updated.test.sql` 逐一檢查）。
+- [列表不分頁] 筆記目前幾百則以內（估計），API 與頁面不分頁；超過一千則再加 `limit`。
+- [歷史] 第一輪「分類取自演出類別、不加 migration」與第二輪「演出場次彈窗」都已被取代；第二輪查到的「預覽環境 HMR WebSocket 連不上導致沒 hydrate」只影響 `next dev` 預覽，正式建置不受影響。
 
 ## Migration Plan
 
-無 migration。合併部署後，舊版外掛（API 1）呼叫 `whoami` 會看到「請更新外掛」；新版外掛在平台尚未部署時，筆記工具回「平台還沒更新」。
+合併後請 Jesse 對正式庫跑 `npm run db:migrate`（套用 `0021_ideas_category_updated`），再部署。舊版外掛（API 1）`whoami` 會提示更新；新版外掛在平台還沒部署時，筆記工具回「平台還沒更新」。
 
 ## Open Questions
 
-- 「分類」採用演出類別是本提案的解讀，需柏文或 Jesse 確認是否符合票的本意。
+（無）

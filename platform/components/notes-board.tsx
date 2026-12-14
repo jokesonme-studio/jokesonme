@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 11:10（台北時間）
-// 誰幫忙的：OpenBot／Claude Opus 5.5
-// 修改摘要：第八輪（依 UX 評估）：新增／編輯改成「打到哪裡、存到哪裡」自動儲存（停頓存、關閉／切分頁立刻存、離線重試、localStorage 草稿還原、兩分頁衝突提示），「取消」改「完成」；封存／還原／儲存統一底部提示條（可復原），新卡片高亮捲到可視；彈窗焦點陷阱＋背景 inert＋關閉還原焦點；手機右下懸浮＋；篩選切換有載入中提示；卡片加淡色相對時間、改成由左到右逐列排；拿掉搜尋鈕、命中字標示與命中前後文；輸入框自動長高與字數；場次標籤日期＋短名、觸控區 ≥44px；已封存工具列不跳動、「← 回全部筆記」與封存區說明；手機場次清單改全螢幕二級頁；快捷鍵 N、/、⌘／Ctrl＋Enter；演出筆記篩選下新增預帶最近一場。第七輪：詳情 Keep 式版面、表單分類清單。第六輪以前：見 git 紀錄。
+// 最後更新：2026-12-14 15:55（台北時間）
+// 誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
+// 修改摘要：自訂分類：表單分類清單列出看笑營運與自訂分類、可「＋ 新增分類」並直接套用；篩選清單動態列出所有分類；自動儲存每個請求帶登入者 userId（換帳號回 401 停止重試）。第八輪（依 UX 評估）：新增／編輯改成「打到哪裡、存到哪裡」自動儲存（停頓存、關閉／切分頁立刻存、離線重試、localStorage 草稿還原、兩分頁衝突提示），「取消」改「完成」；封存／還原／儲存統一底部提示條（可復原），新卡片高亮捲到可視；彈窗焦點陷阱＋背景 inert＋關閉還原焦點；手機右下懸浮＋；篩選切換有載入中提示；卡片加淡色相對時間、改成由左到右逐列排；拿掉搜尋鈕、命中字標示與命中前後文；輸入框自動長高與字數；場次標籤日期＋短名、觸控區 ≥44px；已封存工具列不跳動、「← 回全部筆記」與封存區說明；手機場次清單改全螢幕二級頁；快捷鍵 N、/、⌘／Ctrl＋Enter；演出筆記篩選下新增預帶最近一場。第七輪：詳情 Keep 式版面、表單分類清單。第六輪以前：見 git 紀錄。
 "use client";
 
 import Link from "next/link";
@@ -10,7 +10,7 @@ import {
   type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { setIdeaArchived } from "@/app/(app)/ideas/actions";
+import { addNoteCategory, setIdeaArchived } from "@/app/(app)/ideas/actions";
 import {
   IconArchive, IconCheck, IconChevron, IconChevronLeft, IconClose, IconEdit, IconFilter, IconGrid, IconList, IconMore, IconPlus, IconRestore, IconSearch, IconSort,
 } from "@/components/icons";
@@ -32,8 +32,9 @@ import {
   noteHitSnippet,
   NOTE_MAX_LENGTH,
   NOTE_SORT_OPTIONS,
-  OPS_NOTES,
   OTHER_NOTES,
+  CATEGORY_NAME_MAX,
+  validateCategoryName,
   parseNoteCard,
   relativeTime,
   SHOW_NOTES,
@@ -369,10 +370,23 @@ export default function NotesBoard(props: {
   initialQuery: string;
   composerShowId: string | null;
   composerCategory: ExtraNoteCategory | null;
+  /** 看笑營運與自訂分類（依建立順序），給筆記表單的分類清單用。 */
+  categories: string[];
   me: string;
   meId: string;
 }) {
   const router = useRouter();
+  // 分類清單：剛在表單新增的分類先放進來（伺服器重新整理後以伺服器為準）
+  const [addedCategories, setAddedCategories] = useState<string[]>([]);
+  const categories = useMemo(
+    () => [...props.categories, ...addedCategories.filter((c) => !props.categories.includes(c))],
+    [props.categories, addedCategories],
+  );
+  const addCategory = useCallback(async (name: string) => {
+    const out = await addNoteCategory(name);
+    if (out.ok) setAddedCategories((cur) => (cur.includes(out.name) ? cur : [...cur, out.name]));
+    return out;
+  }, []);
   // 自動儲存成功後先在本機套用（不用等整頁重新整理）；伺服器資料比較新時以伺服器為準
   const [overlay, setOverlay] = useState<Record<string, NoteCardItem>>({});
   const merged = useMemo(() => mergeOverlay(props.notes, overlay, props.archived ? () => false : (n) => fitsScope(props.filter, n.showId, n.category)), [props.notes, overlay, props.archived, props.filter]);
@@ -564,6 +578,7 @@ export default function NotesBoard(props: {
     const saver = new NoteSaver(saverDeps, {
       draftKey: o.draftKey,
       tab: tabId(),
+      userId: props.meId,
       isNew: o.isNew,
       id: o.id,
       newId: o.isNew ? (o.newId ?? newNoteId()) : null,
@@ -611,19 +626,21 @@ export default function NotesBoard(props: {
       setForm({
         mode: "new",
         restored: true,
-        saver: makeSaver({ isNew: true, draftKey: key, id: d.id, newId: d.newId, base: d.base, server: null, value: { text: d.text, scope: d.scope, showId: d.showId } }),
+        saver: makeSaver({ isNew: true, draftKey: key, id: d.id, newId: d.newId, base: d.base, server: null, value: { text: d.text, scope: d.scope, showId: d.showId, category: d.category ?? null } }),
       });
       return;
     }
-    const scope: NoteScope = props.composerShowId ? "show" : props.composerCategory === OPS_NOTES ? "ops" : "other";
-    const value: NoteDraftValue = { text: "", scope, showId: props.composerShowId };
+    const scope: NoteScope = props.composerShowId ? "show" : props.composerCategory ? "category" : "other";
+    const value: NoteDraftValue = { text: "", scope, showId: props.composerShowId, category: props.composerShowId ? null : props.composerCategory };
     const key = `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     setForm({ mode: "new", restored: false, saver: makeSaver({ isNew: true, draftKey: key, id: null, base: null, server: null, value }) });
   };
 
   const openEdit = (note: NoteCardItem) => {
     const key = `${draftPrefix(props.meId)}${note.id}`;
-    const server: NoteDraftValue = { text: note.text, scope: note.showId ? "show" : note.category === OPS_NOTES ? "ops" : "other", showId: note.showId };
+    const server: NoteDraftValue = {
+      text: note.text, scope: note.showId ? "show" : note.category ? "category" : "other", showId: note.showId, category: note.showId ? null : note.category,
+    };
     const live = [...liveSavers].find((s) => s.draftKey === key);
     if (live) {
       setForm({ mode: "edit", saver: live, restored: live.hasUnsaved() });
@@ -634,8 +651,11 @@ export default function NotesBoard(props: {
     let restored = false;
     try {
       const d = parseDraft(window.localStorage.getItem(key));
-      if (isRestorable(d, tabId(), Date.now()) && (d.text.trim() !== note.text.trim() || d.scope !== server.scope || d.showId !== server.showId)) {
-        value = { text: d.text, scope: d.scope, showId: d.showId };
+      if (
+        isRestorable(d, tabId(), Date.now()) &&
+        (d.text.trim() !== note.text.trim() || d.scope !== server.scope || d.showId !== server.showId || (d.category ?? null) !== (server.category ?? null))
+      ) {
+        value = { text: d.text, scope: d.scope, showId: d.showId, category: d.category ?? null };
         base = d.base ?? note.updatedAt;
         restored = true;
       } else if (d) {
@@ -718,7 +738,7 @@ export default function NotesBoard(props: {
         if (!saver.savedOnce) return;
         const noShow = value.scope === "show" && !value.showId;
         const showId = value.scope === "show" ? value.showId : null;
-        const category = value.scope === "ops" ? OPS_NOTES : null;
+        const category = value.scope === "category" ? (value.category ?? null) : null;
         if (noShow) showToast(`沒選場次，已存成「${OTHER_NOTES}」`);
         else if (!props.archived && fitsScope(props.filter, showId, category)) showToast("已新增筆記");
         else showToast(`已存到「${scopeName(showId, category)}」（目前篩選看不到）`);
@@ -730,7 +750,7 @@ export default function NotesBoard(props: {
         }
         if (!saver.savedOnce) return;
         const showId = value.scope === "show" ? value.showId : null;
-        const category = value.scope === "ops" ? OPS_NOTES : null;
+        const category = value.scope === "category" ? (value.category ?? null) : null;
         const keepsScope = value.scope === "show" && !value.showId;
         if (!keepsScope && !fitsScope(props.filter, showId, category)) {
           setSelectedId(null);
@@ -1113,6 +1133,8 @@ export default function NotesBoard(props: {
           shows={formShows}
           showMetaById={props.showMetaById}
           today={props.today}
+          categories={categories}
+          onAddCategory={addCategory}
           onClose={closeForm}
           onArchive={archiveFromForm}
         />
@@ -1237,7 +1259,7 @@ function showRowSub(s: Pick<ShowOption, "performanceDate">, fullDate?: boolean):
 }
 
 /**
- * 分類篩選清單（像 Apple Notes 資料夾／Keep 標籤）：全部筆記、演出筆記（可展開各場演出）、看笑營運、未分類筆記，最下面「已封存」。
+ * 分類篩選清單（像 Apple Notes 資料夾／Keep 標籤）：全部筆記、演出筆記（可展開各場演出）、看笑營運、自訂分類、未分類筆記，最下面「已封存」。
  * 點一下就開始切換：被點的那列先顯示載入中，切換完成才關閉（慢網路也知道有點到）。手機是底部抽屜（底部另有「關閉」），桌機是 popover。
  */
 function NoteFilterMenu(props: {
@@ -1332,8 +1354,10 @@ function NoteFilterMenu(props: {
               }
             />
           ) : null}
-          {row({ href: href({ kind: "category", category: OPS_NOTES }), on: selectedCategory === OPS_NOTES, label: OPS_NOTES, count: count(OPS_NOTES) })}
-          {row({ href: href({ kind: "category", category: OTHER_NOTES }), on: selectedCategory === OTHER_NOTES, label: OTHER_NOTES, count: count(OTHER_NOTES) })}
+          {/* 看笑營運、成員自訂的分類（依建立順序）、未分類筆記 */}
+          {props.options.categories
+            .filter((o) => o.category !== SHOW_NOTES)
+            .map((o) => row({ href: href({ kind: "category", category: o.category }), on: selectedCategory === o.category, label: o.category, count: o.count }))}
           {row({ href: href(null, true), on: props.archived, label: "已封存", count: props.counts.archived, className: "nf-row-muted" })}
         </nav>
         <div className="sheet-foot mobile-only">
@@ -1646,6 +1670,9 @@ function NoteFormSheet(props: {
   shows: ShowOption[];
   showMetaById: ShowMeta;
   today: string;
+  /** 看笑營運與自訂分類（依建立順序）。 */
+  categories: string[];
+  onAddCategory: (name: string) => Promise<{ ok: true; name: string; created: boolean } | { ok: false; error: string }>;
   onClose: () => void;
   onArchive: () => void;
 }) {
@@ -1661,10 +1688,15 @@ function NoteFormSheet(props: {
   const [text, setText] = useState(initial.text);
   const [scope, setScope] = useState<NoteScope>(initial.scope);
   const [showId, setShowId] = useState<string | null>(initial.showId);
+  const [category, setCategory] = useState<string | null>(initial.scope === "category" ? (initial.category ?? null) : null);
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [addError, setAddError] = useState<string | null>(null);
+  const [addBusy, setAddBusy] = useState(false);
   const { status, message, id } = useSaverSnapshot(saver);
 
   const commit = (next: Partial<NoteDraftValue>) => {
-    const value: NoteDraftValue = { text, scope, showId, ...next };
+    const value: NoteDraftValue = { text, scope, showId, category, ...next };
     saver.update(value);
   };
 
@@ -1693,20 +1725,54 @@ function NoteFormSheet(props: {
   const selected = shows.find((s) => s.id === showId) ?? null;
   const selectedLabel = selected ? showTagLabel(selected.name, selected.performanceDate) : null;
 
-  const chooseScope = (next: NoteScope) => {
+  const chooseScope = (next: Exclude<NoteScope, "category">) => {
     const nextShow = next === "show" ? showId : null;
     setScope(next);
     setShowId(nextShow);
-    commit({ scope: next, showId: nextShow });
+    setCategory(null);
+    commit({ scope: next, showId: nextShow, category: null });
     if (next === "show" && isMobile) setPickerOpen(true);
+  };
+  const chooseCategory = (name: string) => {
+    setScope("category");
+    setShowId(null);
+    setCategory(name);
+    commit({ scope: "category", showId: null, category: name });
   };
   const chooseShow = (sid: string) => {
     setScope("show");
     setShowId(sid);
-    commit({ scope: "show", showId: sid });
+    setCategory(null);
+    commit({ scope: "show", showId: sid, category: null });
   };
 
-  const scopeRow = (value: NoteScope, label: string, extra?: ReactNode) => {
+  /** 「＋ 新增分類」：新增成功（或同名已存在）就直接套用到這則筆記。 */
+  const submitNewCategory = async () => {
+    if (addBusy) return;
+    const checked = validateCategoryName(newName);
+    if (!checked.ok) {
+      setAddError(checked.error);
+      return;
+    }
+    setAddBusy(true);
+    setAddError(null);
+    try {
+      const out = await props.onAddCategory(checked.value);
+      if (!out.ok) {
+        setAddError(out.error);
+        return;
+      }
+      chooseCategory(out.name);
+      setAdding(false);
+      setNewName("");
+    } catch {
+      setAddError("沒有新增成功，請稍後再試");
+    } finally {
+      setAddBusy(false);
+    }
+  };
+
+  const scopeRow = (value: Exclude<NoteScope, "category">, label: string, extra?: ReactNode) => {
     const on = scope === value;
     return (
       <button
@@ -1721,6 +1787,25 @@ function NoteFormSheet(props: {
       </button>
     );
   };
+  const categoryRow = (name: string) => {
+    const on = scope === "category" && category === name;
+    return (
+      <button
+        key={`cat:${name}`}
+        type="button"
+        role="radio"
+        aria-checked={on}
+        className={`nf-row${on ? " on" : ""}`}
+        onClick={() => chooseCategory(name)}
+        data-scope="category"
+        data-category={name}
+      >
+        <NfRowBody on={on} label={name} />
+      </button>
+    );
+  };
+  // 目前這則的分類若不在清單（例如剛被別人新增、頁面還沒重新整理），也補進來
+  const categoryList = category && !props.categories.includes(category) ? [...props.categories, category] : props.categories;
   const showRow = (s: ShowOption, fullDate?: boolean, afterPick?: () => void) => {
     const on = showId === s.id;
     return (
@@ -1831,8 +1916,58 @@ function NoteFormSheet(props: {
                 {props.mode === "new" ? `還沒選場次：先存成「${OTHER_NOTES}」，選了場次會自動改過去` : "還沒選場次：分類先維持原本的，選了場次才會改"}
               </p>
             ) : null}
-            {scopeRow("ops", OPS_NOTES)}
+            {categoryList.map((c) => categoryRow(c))}
             {scopeRow("other", OTHER_NOTES)}
+            {adding ? (
+              <div className="nform-add-cat" role="group" aria-label="新增分類">
+                <input
+                  className="input nform-add-input"
+                  type="text"
+                  value={newName}
+                  maxLength={CATEGORY_NAME_MAX * 2}
+                  autoFocus
+                  placeholder={`分類名稱（最多 ${CATEGORY_NAME_MAX} 字）`}
+                  aria-label="新分類名稱"
+                  aria-invalid={addError ? true : undefined}
+                  aria-describedby={addError ? "nform-add-error" : undefined}
+                  onChange={(e) => {
+                    setNewName(e.target.value);
+                    setAddError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing) return;
+                    if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
+                      e.preventDefault();
+                      void submitNewCategory();
+                    } else if (e.key === "Escape") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setAdding(false);
+                      setAddError(null);
+                    }
+                  }}
+                />
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => void submitNewCategory()} disabled={addBusy}>
+                  {addBusy ? "新增中…" : "新增"}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => {
+                    setAdding(false);
+                    setAddError(null);
+                  }}
+                >
+                  取消
+                </button>
+                {addError ? <p className="nform-hint nform-add-error" id="nform-add-error" role="alert">{addError}</p> : null}
+              </div>
+            ) : (
+              <button type="button" className="nf-row nform-add-cat-btn" onClick={() => setAdding(true)}>
+                <IconPlus />
+                <span>新增分類</span>
+              </button>
+            )}
           </div>
         </div>
 

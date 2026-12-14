@@ -1,37 +1,123 @@
+<!--
+最後更新：2026-12-14 17:10（台北時間）
+誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
+修改摘要：整份改寫成第八輪＋審查補修＋自訂分類的行為：分類（含自訂分類與新增入口）、篩選與排序、詳情與編輯、自動儲存、/api/notes/autosave 的 400／401／403／404／409 規則；取代第二～三輪的「演出場次」彈窗需求。
+-->
 ## ADDED Requirements
 
-### Requirement: Filter notes by category or show
+### Requirement: Note categories
 
-The notes page tabs SHALL read, in this order, 「全部」｜「演出場次」｜「未分演出」｜「已封存」; there SHALL be no separate filter button below the tabs. Pressing 「演出場次」 SHALL open a dialog (`role="dialog"`, `aria-modal="true"`, titled) that lists the shows having notes, grouped under their series 看我笑話, 現代問題維修中心, and 專場 (series without notes are omitted), each show with its date and note count, plus a 「這類全部」 row per series and a 「看全部筆記」 row. Choosing a show SHALL list only that show's notes; choosing 「這類全部」 SHALL list only the notes whose show belongs to that series. Only one condition SHALL apply at a time. The dialog SHALL close from a visible close button, a tap on the backdrop, and the Esc key, and the page behind it SHALL not scroll while it is open. Opening the dialog, choosing, and closing SHALL work from page links alone, so they keep working when client scripts have not started.
+Every note SHALL belong to exactly one category: 「演出筆記」 when it is on a show; otherwise its own category when it has one (「看笑營運」 or a custom category); otherwise 「未分類筆記」. Notes saved through LINE `/筆記` SHALL be 未分類筆記. Categories SHALL be listed in the order 演出筆記, 看笑營運, custom categories in creation order, 未分類筆記. A note on a show SHALL never also carry a category.
 
-While a condition is active the 「演出場次」 tab SHALL be selected and keep its own label, and a highlighted line directly below the tabs SHALL show the condition's full name (wrapping, never cut off) with links to change the show and to clear; 「看全部筆記」 in the dialog and the 「全部」 tab SHALL each return to every note in one press. The condition SHALL live in the page address (`show=<show id>` or `cat=<series>`, the same meaning as the Claude notes API's `show` and `category`) so reloading keeps it. In 「已封存」 the dialog SHALL list the shows of archived notes and choosing keeps the 「已封存」 view (`v=archived&show=…`); opened from 「未分演出」, choosing goes to 「全部」. A note moved to a show that no longer matches SHALL disappear from the filtered list immediately. Access SHALL follow the notes page (admin and members; not `finance_partner`).
+#### Scenario: Category follows the show
 
-##### Example: filtering
+- **WHEN** a 看笑營運 note is moved to 「第 2 季 11 月號」
+- **THEN** its category becomes 演出筆記 and it no longer appears under 看笑營運
 
-| Notes in 「全部」 | Choice in 「演出場次」 | Cards shown | Highlighted line below tabs |
-| ----------------- | ---------------------- | ----------- | --------------------------- |
-| A on 「第 2 季 11 月號」 (看我笑話), B on 「現代問題維修中心 3」, C without show | 看我笑話 → 這類全部 | A | 看我笑話（這類全部）的筆記 |
-| same | 「現代問題維修中心 3」 | B | 現代問題維修中心 3的筆記 |
-| same | 看全部筆記 | A, B, C | (none) |
+---
+### Requirement: Custom note categories
 
-##### Example: dialog groups
+Any member with notes access SHALL be able to add a category from the category list of the note form (「＋ 新增分類」). The name SHALL be trimmed, SHALL be 1 to 20 characters without line breaks, and SHALL NOT be one of the reserved names 演出筆記, 未分類筆記, 全部, 全部筆記, 已封存, 未分演出, 其他, 其他筆記, 看我笑話, 現代問題維修中心, 專場; the database SHALL enforce the same rules and the uniqueness of names. When the name already exists the existing category SHALL simply be chosen. A newly added category SHALL be applied to the note being edited at once (and saved by autosave), and SHALL stay in the form's category list and the filter list even while it has no notes. Categories SHALL NOT be renamed or deleted in this change. Every new category SHALL be recorded in the audit log with its creator.
 
-| Notes in 「全部」 | Groups in the dialog |
-| ----------------- | -------------------- |
-| two on 「第 2 季 11 月號」, one on 「第 2 季 10 月號」 (both 看我笑話), one without show | 看我笑話 (3): 第 2 季 11 月號 (2), 第 2 季 10 月號 (1) |
-| only notes without show | none; the dialog says no note is on a show yet |
+##### Example: adding categories
 
-#### Scenario: Pick a show on a phone and clear
+| Input | Result |
+| ----- | ------ |
+| 「 募資 」 | category 募資 created and chosen |
+| 「看笑營運」 | existing category chosen, nothing created |
+| 「演出筆記」 | not created; 「「演出筆記」是系統用的名稱，請換一個分類名稱」 |
+| 21 characters | not created; 「分類名稱最多 20 字」 |
+| only spaces | not created; 「請輸入分類名稱」 |
 
-- **WHEN** a member on a 390px-wide screen presses 「演出場次」, chooses 「第 2 季 11 月號」, then opens 「演出場次」 again and presses 「看全部筆記」
-- **THEN** the dialog opens, the list then shows only that show's notes with the 「演出場次」 tab selected and the highlighted line below showing 「第 2 季 11 月號」, and finally every non-archived note shows again with the highlighted line gone and the 「全部」 tab selected
+#### Scenario: Add a category while writing a note
 
-#### Scenario: Close without choosing
+- **WHEN** a member writing a new note presses 「＋ 新增分類」, types 「募資」 and presses Enter
+- **THEN** 募資 is selected for this note, the note is saved under 募資, and 募資 appears in the filter list
 
-- **WHEN** the dialog is open and the member taps the backdrop, presses the close button, or presses Esc
-- **THEN** the dialog closes and the list and its condition are unchanged
+---
+### Requirement: Filter and sort notes
 
-#### Scenario: Reassigned note leaves the filtered list
+The notes page SHALL offer one filter list: 全部筆記, 演出筆記 (expandable to its shows: upcoming and this year's shows, other years through a searchable dialog), 看笑營運, each custom category, 未分類筆記, and finally 已封存, each with its count. Only one condition SHALL apply at a time and it SHALL live in the address (`cat=<category>` or `show=<show id>`, `archived=1`, `sort=`, `q=`) with the same meaning as the Claude notes API. Old addresses (`v=`, `pick=`, `cat=未分演出`, series values) SHALL redirect to the equivalent new address; a `cat` naming a custom category that does not exist SHALL redirect to every note. Sorting SHALL default to last update; 「最近演出」 SHALL group notes into 尚未演出, 其他筆記 (看笑營運, custom categories, 未分類筆記), and 已演完. Each card SHALL show one quiet tag: the show's date and short name, or the category name. A search box SHALL filter by text and highlight matches.
 
-- **WHEN** the list is filtered to 「第 2 季 11 月號」 and a member moves one of its notes to another show
-- **THEN** that card disappears from the list without reloading
+#### Scenario: Filter by a custom category
+
+- **WHEN** a member opens the filter list and chooses 募資
+- **THEN** the address has `cat=募資` and only 募資 notes are listed
+
+#### Scenario: Unknown custom category in the address
+
+- **WHEN** a member opens `/ideas?cat=不存在` where no such category exists
+- **THEN** the page redirects to `/ideas`
+
+---
+### Requirement: Note autosave
+
+Adding and editing a note SHALL save as the member types, with no save button: after a short pause, and immediately when the form closes, the tab is hidden, or the page is left. Only one save SHALL be in flight at a time. Unsaved content SHALL be kept as a draft on the device, per signed-in member, and offered back when the form is opened again. When offline or the server fails temporarily, saving SHALL retry automatically. When the note was changed elsewhere, saving SHALL stop and let the member choose to overwrite. Errors that retrying cannot fix (sign-in expired, the signed-in account changed, no notes access, a show or category that does not exist, an archived or missing note) SHALL stop retrying, show a Chinese message, and keep the draft. Each save SHALL carry the id of the member who opened the form. A new note's id SHALL be generated in the browser so a resent create never makes a second note. Emptying an existing note SHALL NOT save; emptying a new note that was already created and then closing with 完成 SHALL archive it (closing the tab instead keeps the last saved text).
+
+#### Scenario: Account switched in another tab
+
+- **WHEN** member A edits a note, goes offline, signs out in another tab and signs in as member B, and the first tab then retries
+- **THEN** the server refuses with 401 「登入的帳號換了，請重新整理」, the first tab stops retrying, nothing is written as B, and A's draft stays on the device
+
+#### Scenario: Show deleted while the form is open
+
+- **WHEN** the chosen show no longer exists when the note is saved
+- **THEN** the server answers 400 「找不到這場演出」, the form shows it, and saving does not retry every 30 seconds
+
+---
+### Requirement: Note autosave API
+
+`POST /api/notes/autosave` SHALL accept only same-site requests (`Sec-Fetch-Site` same-origin or none; without that header, an `Origin` whose host differs from the request host is refused) whose Content-Type is exactly `application/json`, authenticated by the session cookie only. The body SHALL carry `userId`, `text`, and either `id` (update) or `newId` (create), plus `setScope`, `showId`, `category`, `baseUpdatedAt`, and `force`. `showId` SHALL name a performance (never a ledger entry) and `category` SHALL name an existing category; they SHALL NOT both be given when `setScope` is true. Archived notes SHALL NOT be changed. A create whose `newId` already exists SHALL update that note only when it is the member's own, not archived, and unchanged since it was created; otherwise it SHALL answer a conflict or gone. Database foreign-key or check errors SHALL be answered as 400, and other server errors SHALL answer a fixed message without database details.
+
+##### Example: responses
+
+| Situation | Status and message |
+| --------- | ------------------ |
+| saved | 200 with id, updatedAt, createdAt, created |
+| cross-site request | 403 「不接受跨站請求」 |
+| Content-Type `text/plain; x=application/json` | 415 「格式不對」 |
+| not signed in | 401 「登入已過期，請重新整理頁面後再試（內容已暫存在這台裝置）」 |
+| `userId` missing or not the signed-in member | 401 「登入的帳號換了，請重新整理（內容已暫存在這台裝置）」 |
+| finance partner, pending, or revoked member | 403 「你沒有筆記頁的權限」 |
+| empty text, text over 4000 characters, both show and category | 400 |
+| `showId` not a performance, or unknown category | 400 「找不到這場演出」／「找不到這個分類，請重新整理後再選一次」 |
+| note missing | 404 「這則筆記已不存在」 |
+| note archived | 404 「這則筆記已封存，要編輯請先到「已封存」還原」 |
+| `baseUpdatedAt` older than the note | 409 「這則筆記剛在別處被修改」 with the current text |
+| unexpected error | 500 「儲存失敗，稍後會自動重試」 |
+
+#### Scenario: Resent create after the note was edited elsewhere
+
+- **WHEN** a create sent on tab close actually succeeded, the note was then edited in another tab, and the old draft is restored and sent again with the same `newId`
+- **THEN** the server answers 409 with the current text and does not overwrite it
+
+## MODIFIED Requirements
+
+### Requirement: Idea library page
+
+The platform SHALL provide a notes page labelled 「筆記」 (notes saved from the web, by Claude, or by `/靈感`、`/筆記`、`/note` in LINE) listing every non-archived note by default as cards (or a list), with the filter list, sort, search, and a button to add a note (floating on phones). Opening a card SHALL show the full note with its category or show tag, author, and time, and SHALL offer edit and archive; archived notes SHALL be restorable from 已封存, with undo offered after archiving or restoring. Admin and members SHALL access it; `finance_partner` SHALL NOT. Explanatory copy about the LINE commands SHALL appear only in empty states.
+
+#### Scenario: View notes
+
+- **WHEN** a member opens the notes page
+- **THEN** 全部筆記 is selected and every non-archived note is listed, most recently updated first
+
+#### Scenario: Finance partner cannot open notes
+
+- **WHEN** a finance partner opens `/ideas`
+- **THEN** access is refused like other non-finance pages
+
+---
+### Requirement: Assign idea to a show
+
+The note form SHALL choose where a note belongs from one list: 演出筆記 with a show picker (ledger rows never offered), 看笑營運, each custom category, 未分類筆記, and 「＋ 新增分類」. Choosing a show SHALL clear the category and choosing a category SHALL clear the show. While 演出筆記 is chosen without a show, a new note SHALL be saved as 未分類筆記 and an edited note SHALL keep its previous category until a show is picked. A note that leaves the current filter SHALL disappear from the list immediately and a message SHALL say where it went.
+
+#### Scenario: Assign to November show
+
+- **WHEN** a member edits 「讓觀眾投票決定結局」, chooses 演出筆記 and picks 「第 2 季 11 月號」
+- **THEN** the note's tag shows that show and the note appears on that show's page
+
+#### Scenario: Move to a custom category
+
+- **WHEN** a member edits a 演出筆記 note and chooses 募資
+- **THEN** the note leaves the show and is listed under 募資

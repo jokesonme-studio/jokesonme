@@ -1,6 +1,3 @@
-// 最後更新：2026-12-14 08:08（台北時間）
-// 誰幫忙的：看笑小柏 worker（Antigravity）
-// 修改摘要：移除圖片區塊渲染，維持純文字與連結 Markdown 呈現。
 // 把 lib/markdown 的結構畫成 React 元素（不用 dangerouslySetInnerHTML，原始 HTML 只會是文字）。
 import { Fragment, type ReactNode } from "react";
 import { parseMarkdown, type Block, type Inline } from "@/lib/markdown";

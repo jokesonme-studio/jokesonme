@@ -1,11 +1,13 @@
-// 最後更新：2026-12-14 11:15（台北時間）
-// 誰幫忙的：OpenBot／Claude Opus 5.5
-// 修改摘要：第八輪：在「演出筆記」篩選下新增時預帶最近一場即將演出；傳入伺服器時間（卡片相對時間）與登入者 id（自動儲存草稿分人存）。第六輪：區塊標題定案風格 B，拿掉預覽參數 hs。第四輪：預設排序改回最近更新、傳入工具列三場快捷演出。第三輪：預設全部筆記；分類只剩演出筆記／看笑營運／未分類筆記；舊網址參數（v=、pick=、舊 cat）導向新網址。
+// 最後更新：2026-12-14 15:12（台北時間）
+// 誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
+// 修改摘要：自訂分類：讀分類表（idea_categories）傳給篩選清單與筆記表單，?cat= 支援自訂分類。第八輪：在「演出筆記」篩選下新增時預帶最近一場即將演出；傳入伺服器時間（卡片相對時間）與登入者 id（自動儲存草稿分人存）。第六輪：區塊標題定案風格 B，拿掉預覽參數 hs。第四輪：預設排序改回最近更新、傳入工具列三場快捷演出。第三輪：預設全部筆記；分類只剩演出筆記／看笑營運／未分類筆記；舊網址參數（v=、pick=、舊 cat）導向新網址。
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requirePage } from "@/lib/auth/current";
-import { listIdeas } from "@/lib/ideas";
-import { filterNotes, isExtraNoteCategory, noteFilterLabel, noteFilterOptions, normalizeIdeasParams, quickUpcomingShows, SHOW_NOTES } from "@/lib/note-filter";
+import { listIdeas, listNoteCategories } from "@/lib/ideas";
+import {
+  filterNotes, ideasHref, isExtraNoteCategory, NOTE_CATEGORIES, noteFilterLabel, noteFilterOptions, normalizeIdeasParams, quickUpcomingShows, SHOW_NOTES,
+} from "@/lib/note-filter";
 import { listPerformances, pickableShows, seriesOf, toPickerData } from "@/lib/shows";
 import { listUsers, nameMap } from "@/lib/todos";
 import { todayInTaipei } from "@/lib/dates";
@@ -14,8 +16,8 @@ import TopBar from "@/components/top-bar";
 import NotesBoard, { type NoteCardItem } from "@/components/notes-board";
 
 // 筆記頁（spec idea-library「Idea library page」；資料表與路徑仍叫 ideas）。
-// 網址：cat=演出筆記|看笑營運|未分類筆記、show=<演出 id>、archived=1、sort=（預設最近更新不寫）、q=。
-// 預設＝全部未封存筆記、依最近更新；選「最近演出」排序時分三區：尚未演出 → 其他筆記（看笑營運＋未分類筆記）→ 已演完。
+// 網址：cat=演出筆記|看笑營運|<自訂分類>|未分類筆記、show=<演出 id>、archived=1、sort=（預設最近更新不寫）、q=。
+// 預設＝全部未封存筆記、依最近更新；選「最近演出」排序時分三區：尚未演出 → 其他筆記（看笑營運、自訂分類、未分類筆記）→ 已演完。
 export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
   const sp = await searchParams;
   const params = normalizeIdeasParams(sp);
@@ -23,14 +25,19 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
   const me = await requirePage("ideas", "/ideas");
   const actor = `user:${me.id}` as const;
 
-  const [active, archived, shows, users] = await Promise.all([
+  const [active, archived, shows, users, categories] = await Promise.all([
     listIdeas(actor, {}),
     listIdeas(actor, { archived: true }),
     listPerformances(actor),
     listUsers(actor),
+    listNoteCategories(actor),
   ]);
 
   const { filter, sort, q: initialQuery } = params;
+  // ?cat= 是格式正確但不存在的自訂分類 → 導回全部筆記（保留其他參數）
+  if (filter?.kind === "category" && !(NOTE_CATEGORIES as readonly string[]).includes(filter.category) && !categories.includes(filter.category)) {
+    redirect(ideasHref({ archived: params.archived, sort, q: initialQuery }));
+  }
   const today = todayInTaipei();
   const names = nameMap(users);
   const showNames = new Map(shows.map((s) => [s.id, s.name]));
@@ -41,7 +48,7 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
 
   const list = filterNotes(params.archived ? archived : active, filter, showsById);
   // 篩選清單的分類與場次筆數一律算未封存的筆記（已封存是清單最下面的一個獨立選項）
-  const options = noteFilterOptions(active, shows);
+  const options = noteFilterOptions(active, shows, categories);
   const selectedShowId = filter?.kind === "show" ? filter.showId : null;
   if (selectedShowId && !options.shows.some((s) => s.id === selectedShowId)) {
     const s = showsById.get(selectedShowId);
@@ -74,7 +81,8 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
       : filter?.kind === "category" && filter.category === SHOW_NOTES
         ? (quickShows[0]?.id ?? null)
         : null;
-  const composerCategory = filter?.kind === "category" && isExtraNoteCategory(filter.category) ? filter.category : null;
+  const composerCategory =
+    filter?.kind === "category" && isExtraNoteCategory(filter.category) && categories.includes(filter.category) ? filter.category : null;
 
   return (
     <main className="page">
@@ -93,6 +101,7 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
         picker={toPickerData(pickableShows(shows, today))}
         showMetaById={showMetaById}
         options={options}
+        categories={categories}
         counts={{ all: active.length, archived: archived.length }}
         quickShows={quickShows}
         today={today}
