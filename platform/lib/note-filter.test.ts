@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 09:15（台北時間）
+// 最後更新：2026-12-14 08:55（台北時間）
 // 誰幫忙的：OpenBot／Claude Opus 5.5
-// 修改摘要：第四輪：預設排序改回最近更新，補演出清單分組（即將演出＋年份＋搜尋）與三場快捷演出測試。第三輪：測試改成三分類（演出筆記／看笑營運／未分類筆記）、舊參數相容導向、最近演出三區（尚未演出→其他筆記→已演完）依場次分組。
+// 修改摘要：第五輪：演出清單測試改成「即將演出＋今年／其他年份收彈窗」與搜尋。第四輪：預設排序改回最近更新，補演出清單分組（即將演出＋年份＋搜尋）與三場快捷演出測試。第三輪：測試改成三分類（演出筆記／看笑營運／未分類筆記）、舊參數相容導向、最近演出三區（尚未演出→其他筆記→已演完）依場次分組。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -18,7 +18,8 @@ import {
   noteFilterOptions,
   parseCategoryInput,
   parseNoteCard,
-  groupShowPicker,
+  matchesShowQuery,
+  splitShowPicker,
   quickUpcomingShows,
   shortShowName,
   parseNoteFilter,
@@ -208,20 +209,24 @@ test("最近演出三區：① 尚未演出由近到遠 ② 其他筆記依最�
   assert.deepEqual(groupNotesByNearestShow([], "2026-12-14"), []);
 });
 
-test("演出清單分組：即將演出近的在前、已演完依年份（新年份在前）、沒日期放未定日期；可用名稱或日期搜尋", () => {
+test("演出清單拆分：清單只列即將演出（含明年）與今年已演完，其他年份與未定日期收進彈窗；搜尋可用名稱或日期", () => {
   const o = (id: string, name: string, performanceDate: string | null) => ({ id, name, performanceDate, series: "看我笑話" as const, count: 1 });
   const list = [
     o("a", "2025 春季場", "2025-04-01"), o("b", "跨年專場", "2026-12-31"), o("c", "12 月場", "2026-12-20"),
     o("d", "11 月場", "2026-11-22"), o("e", "2025 冬季場", "2025-12-01"), o("f", "神秘場", null), o("g", "今天場", "2026-12-14"),
+    o("h", "明年 1 月場", "2027-01-24"), o("i", "3 月場", "2026-03-08"), o("j", "2024 場", "2024-06-01"),
   ];
-  const g = groupShowPicker(list, "2026-12-14");
-  assert.deepEqual(g.upcoming.map((s) => s.id), ["g", "c", "b"]);
-  assert.deepEqual(g.years.map((y) => [y.year, y.shows.map((s) => s.id)]), [["2026", ["d"]], ["2025", ["e", "a"]], ["未定日期", ["f"]]]);
-  assert.equal(g.total, 7);
-  assert.deepEqual(groupShowPicker(list, "2026-12-14", "2025").years.map((y) => y.year), ["2025"]);
-  assert.deepEqual(groupShowPicker(list, "2026-12-14", "12/20").upcoming.map((s) => s.id), ["c"]);
-  assert.deepEqual(groupShowPicker(list, "2026-12-14", "冬季 2025").total, 1);
-  assert.equal(groupShowPicker(list, "2026-12-14", "沒有這場").total, 0);
+  const g = splitShowPicker(list, "2026-12-14");
+  assert.deepEqual(g.upcoming.map((s) => s.id), ["g", "c", "b", "h"]);
+  assert.deepEqual(g.thisYear.map((s) => s.id), ["d", "i"]);
+  assert.deepEqual(g.otherYears.map((y) => [y.year, y.shows.map((s) => s.id)]), [["2025", ["e", "a"]], ["2024", ["j"]], ["未定日期", ["f"]]]);
+  assert.equal(g.otherCount, 4);
+  const q = (query: string) => list.filter((s) => matchesShowQuery(s, query)).map((s) => s.id);
+  assert.deepEqual(q("12/20"), ["c"]);
+  assert.deepEqual(q("冬季 2025"), ["e"]);
+  assert.deepEqual(q("2025-04"), ["a"]);
+  assert.deepEqual(q(""), list.map((s) => s.id));
+  assert.deepEqual(q("沒有這場"), []);
 });
 
 test("工具列快捷：今天以後最近三場、名稱去掉【】標記、不足三場就只回現有的", () => {

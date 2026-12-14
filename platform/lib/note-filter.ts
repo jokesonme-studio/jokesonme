@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 09:10（台北時間）
+// 最後更新：2026-12-14 08:55（台北時間）
 // 誰幫忙的：OpenBot／Claude Opus 5.5
-// 修改摘要：第四輪：預設排序改回最近更新；新增演出清單分組（即將演出＋依年份、可搜尋）與工具列三場快捷演出。第三輪：分類只剩「演出筆記／看笑營運／未分類筆記」、拿掉未關聯演出、預設排序改最近演出（尚未演出→其他筆記→已演完）並依場次分組、網址參數簡化與舊參數相容。
+// 修改摘要：第五輪：演出清單改成只列即將演出＋今年，其他年份改用 splitShowPicker 收進彈窗（matchesShowQuery 搜尋）。第四輪：預設排序改回最近更新；新增演出清單分組（即將演出＋依年份、可搜尋）與工具列三場快捷演出。第三輪：分類只剩「演出筆記／看笑營運／未分類筆記」、拿掉未關聯演出、預設排序改最近演出（尚未演出→其他筆記→已演完）並依場次分組、網址參數簡化與舊參數相容。
 //
 // 筆記的分類、篩選、排序與卡片摘要（change notes-claude-tools-and-filter；spec idea-library、claude-ticket-tools）。
 // 分類只有三個：有掛演出＝演出筆記；沒掛演出且 category＝看笑營運＝看笑營運；其餘一律＝未分類筆記。
@@ -206,35 +206,47 @@ export function groupNotesByNearestShow<T extends NearestNote>(notes: T[], today
 }
 
 export type ShowPickerYear = { year: string; shows: ShowOption[] };
-export type ShowPickerGroups = { upcoming: ShowOption[]; years: ShowPickerYear[]; total: number };
+export type ShowPickerSplit = {
+  /** 今天（含）以後的場次，日期近的在前；跨到明年也算。 */
+  upcoming: ShowOption[];
+  /** 今年（台北）已演完的場次，新的在前。 */
+  thisYear: ShowOption[];
+  /** 其他年份（已演完、不是今年；沒日期歸「未定日期」放最後），新年份在前、組內新的在前。 */
+  otherYears: ShowPickerYear[];
+  otherCount: number;
+};
+
+/** 演出名稱或日期（M/D、YYYY-MM-DD）是否含搜尋字；多個關鍵字要全部命中，沒輸入就全中。 */
+export function matchesShowQuery(s: Pick<ShowOption, "name" | "performanceDate">, query: string): boolean {
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+  const md = s.performanceDate ? `${Number(s.performanceDate.slice(5, 7))}/${Number(s.performanceDate.slice(8, 10))}` : "";
+  const hay = `${s.name} ${s.performanceDate ?? ""} ${md}`.toLowerCase();
+  return tokens.every((t) => hay.includes(t));
+}
 
 /**
- * 篩選清單裡「演出筆記」展開後的分組（演出很多時也好找）：
- * 即將演出（今天以後，日期近的在前）＋已演完依年份分組（新年份在前、組內新的在前；沒日期的歸「未定日期」放最後）。
- * query 有字時只留名稱或日期（M/D、YYYY-MM-DD）含那些字的場次，多個關鍵字要全部命中。
+ * 篩選清單裡「演出筆記」的場次拆法：清單只列「即將演出」＋「今年已演完」，
+ * 其餘年份收進「其他年份…」彈窗（依年份分組）。today 是台北日期 YYYY-MM-DD。
  */
-export function groupShowPicker(shows: ShowOption[], today: string, query = ""): ShowPickerGroups {
-  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const hit = (s: ShowOption) => {
-    if (tokens.length === 0) return true;
-    const md = s.performanceDate ? `${Number(s.performanceDate.slice(5, 7))}/${Number(s.performanceDate.slice(8, 10))}` : "";
-    const hay = `${s.name} ${s.performanceDate ?? ""} ${md}`.toLowerCase();
-    return tokens.every((t) => hay.includes(t));
-  };
-  const list = shows.filter(hit);
-  const upcoming = list
+export function splitShowPicker(shows: ShowOption[], today: string): ShowPickerSplit {
+  const year = today.slice(0, 4);
+  const upcoming = shows
     .filter((s) => s.performanceDate && s.performanceDate >= today)
     .sort((a, b) => a.performanceDate!.localeCompare(b.performanceDate!) || a.name.localeCompare(b.name, "zh-Hant"));
+  const thisYear: ShowOption[] = [];
   const byYear = new Map<string, ShowOption[]>();
-  for (const s of list) {
+  for (const s of shows) {
     if (s.performanceDate && s.performanceDate >= today) continue;
     const y = s.performanceDate ? s.performanceDate.slice(0, 4) : "未定日期";
-    byYear.set(y, [...(byYear.get(y) ?? []), s]);
+    if (y === year) thisYear.push(s);
+    else byYear.set(y, [...(byYear.get(y) ?? []), s]);
   }
-  const years = [...byYear]
+  thisYear.sort(compareShowNewestFirst);
+  const otherYears = [...byYear]
     .sort(([a], [b]) => (a === "未定日期" ? 1 : b === "未定日期" ? -1 : b.localeCompare(a)))
-    .map(([year, ss]) => ({ year, shows: ss.sort(compareShowNewestFirst) }));
-  return { upcoming, years, total: list.length };
+    .map(([y, ss]) => ({ year: y, shows: ss.sort(compareShowNewestFirst) }));
+  return { upcoming, thisYear, otherYears, otherCount: otherYears.reduce((n, y) => n + y.shows.length, 0) };
 }
 
 export type QuickShow = { id: string; name: string; performanceDate: string; label: string };

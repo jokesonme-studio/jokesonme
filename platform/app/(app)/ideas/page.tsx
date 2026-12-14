@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 09:20（台北時間）
+// 最後更新：2026-12-14 09:05（台北時間）
 // 誰幫忙的：OpenBot／Claude Opus 5.5
-// 修改摘要：第四輪：預設排序改回最近更新、傳入工具列三場快捷演出。第三輪：預設全部筆記；分類只剩演出筆記／看笑營運／未分類筆記；舊網址參數（v=、pick=、舊 cat）導向新網址。
+// 修改摘要：第五輪：讀預覽專用參數 hs=a|b|c（三大區標題風格），導向新網址時保留它。第四輪：預設排序改回最近更新、傳入工具列三場快捷演出。第三輪：預設全部筆記；分類只剩演出筆記／看笑營運／未分類筆記；舊網址參數（v=、pick=、舊 cat）導向新網址。
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requirePage } from "@/lib/auth/current";
@@ -17,9 +17,14 @@ import NotesBoard, { type NoteCardItem } from "@/components/notes-board";
 // 網址：cat=演出筆記|看笑營運|未分類筆記、show=<演出 id>、archived=1、sort=（預設最近更新不寫）、q=。
 // 預設＝全部未封存筆記、依最近更新；選「最近演出」排序時分三區：尚未演出 → 其他筆記（看笑營運＋未分類筆記）→ 已演完。
 export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
-  const sp = await searchParams;
+  const { hs: hsRaw, ...sp } = await searchParams;
+  // 預覽專用：三大區標題風格 hs=a|b|c（柏文選定後拿掉），不參與網址正規化，導向時原樣帶回去
+  const hsValue = Array.isArray(hsRaw) ? hsRaw[0] : hsRaw;
+  const headerStyle = hsValue === "a" || hsValue === "b" || hsValue === "c" ? hsValue : null;
   const params = normalizeIdeasParams(sp);
-  if (params.redirectTo) redirect(params.redirectTo);
+  if (params.redirectTo) {
+    redirect(headerStyle ? `${params.redirectTo}${params.redirectTo.includes("?") ? "&" : "?"}hs=${headerStyle}` : params.redirectTo);
+  }
   const me = await requirePage("ideas", "/ideas");
   const actor = `user:${me.id}` as const;
 
@@ -89,6 +94,7 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
         counts={{ all: active.length, archived: archived.length }}
         quickShows={quickUpcomingShows(shows, today)}
         today={today}
+        headerStyle={headerStyle}
         archived={params.archived}
         filter={filter}
         filterLabel={noteFilterLabel(filter, showNames)}
