@@ -1,4 +1,4 @@
--- 0021 稅務預留自動重算 trigger（change tax-reserve-auto-trigger；Jesse 2026-12-07 要求）
+-- 0022 稅務預留自動重算 trigger（change tax-reserve-auto-trigger；Jesse 2026-12-07 要求）
 -- 最後更新：2026-12-07（Claude Code（Claude Opus 5.5）協助）
 -- 修改摘要：
 --   原本 3% 稅務預留只在 finance_* 函式（finance_save_transaction、finance_import_transactions、finance_delete_transaction、
@@ -12,7 +12,7 @@
 --      同一專案核准 5 筆就寫 1 筆預留 INSERT＋9 筆 UPDATE 稽核、重算 16 次（實測；以前 1 筆、1 次），
 --      取鎖順序也從「最後依 show_id 排序」變成「語句順序」，會死鎖（oen_approve 明細順序相反、finance_import 部分略過）。
 --      現在 trigger 發現自己是在下列 finance_* 函式裡觸發的，就直接結束，交給函式最後原本就有的
---      「依 show_id 排序逐一 finance_sync_tax_reserve」：稽核筆數、重算次數、取鎖順序都與 0021 之前完全相同。
+--      「依 show_id 排序逐一 finance_sync_tax_reserve」：稽核筆數、重算次數、取鎖順序都與 0022 之前完全相同。
 --        finance_oen_approve(jsonb,text)、finance_import_transactions(jsonb)、finance_save_transaction(uuid,uuid,jsonb)、
 --        finance_delete_transaction(uuid,text)、finance_set_show_participants(uuid,text[],boolean)
 --      （查過全部 migration：會寫 transactions 的函式只有這五個加 finance_sync_tax_reserve；0015 的
@@ -84,7 +84,7 @@
 --   N2 鎖：drop／create trigger 會短暫對 transactions 取 ACCESS EXCLUSIVE／SHARE ROW EXCLUSIVE。npm run db:migrate 是
 --      psql -1（整支一個交易，drop 與 create 之間沒有空窗）；下面用 set_config(…, true)（等同 set local）設 lock_timeout = 5s，
 --      只在這支 migration 的交易內有效、不影響後續 migration；拿不到鎖就整支回滾，稍後重跑即可。建議離峰套用。
---      已套過舊版 0021 的開發庫：db:migrate 會因 _migrations 已有紀錄而略過，請手動 `psql -1 -f` 這支檔案（可重跑）。
+--      已套過舊版 0022 的開發庫：db:migrate 會因 _migrations 已有紀錄而略過，請手動 `psql -1 -f` 這支檔案（可重跑）。
 
 -- 只在 psql -1（db:migrate）的交易內生效；單獨執行（autocommit）時這個 DO 結束就失效，不影響任何東西
 do $$ begin perform set_config('lock_timeout', '5s', true); end $$;
@@ -135,7 +135,7 @@ begin
 end $$;
 
 comment on function transactions_sync_tax_reserve() is
-  '0021：transactions 寫入後（statement-level），對受影響的專案各呼叫一次 finance_sync_tax_reserve；'
+  '0022：transactions 寫入後（statement-level），對受影響的專案各呼叫一次 finance_sync_tax_reserve；'
   '在 finance_sync_tax_reserve 本身或會自己排序重算的 finance_* 函式裡觸發時不做事';
 
 -- 只能由 trigger 觸發；不給任何應用角色直接呼叫
@@ -157,4 +157,4 @@ create trigger transactions_sync_tax_reserve_del after delete on transactions
   referencing old table as old_rows
   for each statement execute function transactions_sync_tax_reserve();
 
-insert into _migrations (name) values ('0021_tax_reserve_auto_trigger') on conflict do nothing;
+insert into _migrations (name) values ('0022_tax_reserve_auto_trigger') on conflict do nothing;

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# 反向驗證 0021（稅務預留自動重算 trigger）的測試真的有抓到東西：把修正拿掉，tax_reserve_trigger.test.sql 必須失敗。
+# 反向驗證 0022（稅務預留自動重算 trigger）的測試真的有抓到東西：把修正拿掉，tax_reserve_trigger.test.sql 必須失敗。
 # 最後更新：2026-12-07（Claude Code（Claude Opus 5.5）協助）
 # 修改摘要：新增（PR #25 第一次審查：反向驗證要能重現）。四種情況各建一次拋棄式庫 jokesonme_reverse：
 #   no-trigger    拿掉三個 trigger                      → 直接寫入不重算，1. 起就失敗
 #   no-deferred   延後清單（c_deferred）改成永遠不成立   → 10.／12.／13. 的重算次數、稽核、取鎖順序失敗
 #   no-syncing    「finance_sync_tax_reserve 正在寫」偵測拿掉 → 1. 起失敗（重算自己寫的預留又觸發重算：次數加倍、跨年時預留消失）
-#   old-0021      6411b0e 的舊版 0021                     → 6.／10.／12.／13. 失敗
-# 第二次審查（pr25-rereview S-3）後：no-deferred／no-syncing 的替換字串改用 0021 現行的 ASCII 字界寫法 (^|[^A-Za-z0-9_])。
+#   old-0022      6411b0e 的舊版 0022                     → 6.／10.／12.／13. 失敗
+# 第二次審查（pr25-rereview S-3）後：no-deferred／no-syncing 的替換字串改用 0022 現行的 ASCII 字界寫法 (^|[^A-Za-z0-9_])。
 # 每種情況把 ON_ERROR_STOP 關掉跑完整支測試，列出所有 FAIL，檢查預期的那幾項都有出現。
 # 只動本機名為 jokesonme_reverse 的資料庫，結束（含失敗）一定刪掉；不碰 Supabase。
 set -euo pipefail
@@ -16,7 +16,7 @@ DB=jokesonme_reverse
 TMP=$(mktemp -d)
 cleanup() { dropdb --if-exists "$DB" >/dev/null 2>&1 || true; rm -rf "$TMP"; }
 trap cleanup EXIT
-MIG=supabase/migrations/0021_tax_reserve_auto_trigger.sql
+MIG=supabase/migrations/0022_tax_reserve_auto_trigger.sql
 TEST=supabase/test/tax_reserve_trigger.test.sql
 sed 's/^\\set ON_ERROR_STOP on$/\\set ON_ERROR_STOP off/' "$TEST" > "$TMP/test.sql"
 
@@ -59,9 +59,11 @@ run_case no-deferred "$TMP/no-deferred.sql" \
   "FAIL: 部分略過的匯入應只重算 2 次"
 run_case no-syncing "$TMP/no-syncing.sql" \
   "FAIL: 一筆 INSERT 應重算 1 次" "FAIL: 跨年後應只剩一筆預留"
-if git cat-file -e 6411b0e:platform/$MIG 2>/dev/null; then
-  git show 6411b0e:platform/$MIG > "$TMP/old-0021.sql"
-  run_case old-0021 "$TMP/old-0021.sql" \
+# 6411b0e 當時這支還叫 0021（合併前改號成 0022）
+OLD_MIG=supabase/migrations/0021_tax_reserve_auto_trigger.sql
+if git cat-file -e 6411b0e:platform/$OLD_MIG 2>/dev/null; then
+  git show 6411b0e:platform/$OLD_MIG | sed "s/'0021_tax_reserve_auto_trigger'/'0022_tax_reserve_auto_trigger'/" > "$TMP/old-0022.sql"
+  run_case old-0022 "$TMP/old-0022.sql" \
     "FAIL: 直接改預留金額應重算 1 次" \
     "FAIL: finance_oen_approve 開著 trigger 的稽核／重算次數／結果與 PR 前不同" \
     "FAIL: 部分略過的匯入應只重算 2 次"

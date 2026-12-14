@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# 併發測試：0021 稅務預留 trigger 與 finance_* 函式的取鎖順序（PR #25 第一次審查 M1）。
+# 併發測試：0022 稅務預留 trigger 與 finance_* 函式的取鎖順序（PR #25 第一次審查 M1）。
 # 最後更新：2026-12-07（Claude Code（Claude Opus 5.5）協助）
 # 修改摘要：新增。兩條連線交錯執行，證明
 #   1. 兩個同時進行、明細專案順序相反的 finance_oen_approve（A：甲→乙，B：乙→甲）不會死鎖；
 #   2. 兩個同時進行的 finance_import_transactions（A 的甲全是重複、只有乙是新列；B 甲乙都有新列）不會死鎖；
 #   並且在「延後清單拿掉」（= 修正前每個語句結束就取鎖）時兩種情況都會被 PostgreSQL 判定死鎖，證明測試有反向驗證力。
-# 交錯方式是確定性的，不靠計時：測試專用的 AFTER INSERT 語句 trigger zz_conc_pause（名稱排序在 0021 的 trigger 之後）
+# 交錯方式是確定性的，不靠計時：測試專用的 AFTER INSERT 語句 trigger zz_conc_pause（名稱排序在 0022 的 trigger 之後）
 # 讓 application_name 為 conc_pause_* 的連線在交易中第一次寫入 transactions 後，停在控制連線握著的 advisory lock（閘門）上；
 # 腳本確認每條連線都到了預期的位置，才打開閘門：
 #   oen 情境：A、B 都在第一筆寫入後停在閘門，輪詢 pg_stat_activity 等到兩邊都是 wait_event_type = 'Lock'。
@@ -15,7 +15,7 @@
 #     預期 deadlock（修正前）：等到 B 在 pg_stat_activity 上是 wait_event_type = 'Lock'（卡在 A 握著的乙）才開閘。
 #   等待都有 15 秒上限，逾時印出兩邊的 log 並判失敗。
 # 第二次審查（pr25-rereview S-2）後修正：import 情境原本用「B 不存在或在等鎖」，B 還沒連上就成立、閘門提早打開，
-#   改成上面兩種模式分開判斷；unfixed 變體的 c_deferred 改用 0021 現行的 ASCII 字界寫法（S-3）。
+#   改成上面兩種模式分開判斷；unfixed 變體的 c_deferred 改用 0022 現行的 ASCII 字界寫法（S-3）。
 # 只動本機拋棄式資料庫 jokesonme_concurrency，結束（含失敗、Ctrl-C）一定終止殘留連線並刪庫；不碰 Supabase。
 # 用法：bash scripts/test-db-concurrency.sh [連跑次數，預設 1]
 set -euo pipefail
@@ -59,7 +59,7 @@ end \$\$;
 create trigger zz_conc_pause after insert on transactions for each statement execute function conc_pause();
 SQL
 
-MIG=supabase/migrations/0021_tax_reserve_auto_trigger.sql
+MIG=supabase/migrations/0022_tax_reserve_auto_trigger.sql
 sed -E "s/^(  c_deferred constant text := ).*;$/\1'(^|[^A-Za-z0-9_])__deferred_disabled__\\\\(\\\\)';/" "$MIG" > "$TMP/unfixed.sql"
 grep -q '__deferred_disabled__' "$TMP/unfixed.sql" || { echo "unfixed 變體沒有改到 c_deferred"; exit 1; }
 use_fixed()   { psql -X -q -v ON_ERROR_STOP=1 -1 -d "$DB" -f "$MIG" >/dev/null 2>&1; }
@@ -211,7 +211,7 @@ scenario_import() {
 fail=0
 for run in $(seq 1 "$RUNS"); do
   echo "== 併發測試第 $run 次"
-  echo "  -- 修正後（0021 現行版）"
+  echo "  -- 修正後（0022 現行版）"
   use_fixed
   scenario_oen ok || fail=1
   scenario_import ok || fail=1

@@ -1,18 +1,18 @@
--- 本機資料庫測試：0021 稅務預留自動重算 trigger（直接寫 transactions 也會重算預留）
+-- 本機資料庫測試：0022 稅務預留自動重算 trigger（直接寫 transactions 也會重算預留）
 -- 最後更新：2026-12-07（Claude Code（Claude Opus 5.5）協助）
 -- 修改摘要：新增。涵蓋直接 INSERT／批次 INSERT（同專案只重算一次）／UPDATE 金額、日期跨年、排除成員、分類、搬專案／
 --   軟刪除與還原／硬刪除／共同基金支出／刪除專案／service_role 與受 RLS 限制的角色寫入／與獨立算式核對。
 --   第一次審查後（REVIEW1）調整與新增：
 --   - 6. 直接改／搬／軟刪／硬刪／新增自動預留列、一般列與自動預留列互轉都會重算並自我修復；不遞迴、不重複 INSERT；
 --     撞唯一索引的直接寫入照常失敗；維運直接呼叫 finance_sync_tax_reserve 不會多觸發一次重算。
---   - 10. finance_* 函式延後：每支只重算 1 次（以前 trigger＋明確呼叫 = 2 次），稽核筆數與 0021 之前相同。
+--   - 10. finance_* 函式延後：每支只重算 1 次（以前 trigger＋明確呼叫 = 2 次），稽核筆數與 0022 之前相同。
 --   - 12. finance_oen_approve 同專案多筆（income／fee／refund）：同一份資料分別在「關掉 trigger（PR 前）」與「開著 trigger」
 --     下核准，比對預留稽核序列、重算次數、最終預留完全相同；重算次數 = 受影響專案數。
 --   - 13. finance_import_transactions 部分略過：重算只在最後各一次、依 show_id 排序。
 --   - 14. 0 列語句、INSERT … ON CONFLICT DO UPDATE、從別的 trigger 寫 transactions（拿掉 pg_trigger_depth 保護後會重算）、
 --     finance_* 丟例外後同一交易的直接寫入仍會重算。
 --   第二次審查後（pr25-rereview S-3）新增：
---   - 15a. 0021 的簽章樣式在中日文緊接簽章、帶 schema 前綴時比得到，前接英數底線時比不到（不需語系）。
+--   - 15a. 0022 的簽章樣式在中日文緊接簽章、帶 schema 前綴時比得到，前接英數底線時比不到（不需語系）。
 --   - 15b. 切到已安裝的非英文 lc_messages 後，直接 INSERT 與 finance_save_transaction 各只重算 1 次（沒安裝就略過）。
 -- 重算次數用 pg_stat_xact_user_functions 計（本交易內 finance_sync_tax_reserve 被呼叫幾次），需要 track_functions（superuser）。
 -- 反向驗證：scripts/test-db-reverse.sh（拿掉 trigger、拿掉延後清單時這支測試必須失敗）。
@@ -62,7 +62,7 @@ begin
   if not exists (select 1 from pg_proc where proname = 'transactions_sync_tax_reserve' and 'search_path=public, pg_temp' = any (proconfig)) then
     raise exception 'FAIL: security definer 函式要固定 search_path';
   end if;
-  -- 延後清單比對的是函式簽章：簽章若被改掉（加參數、改名），這裡會先失敗，提醒回來改 0021 的 c_deferred
+  -- 延後清單比對的是函式簽章：簽章若被改掉（加參數、改名），這裡會先失敗，提醒回來改 0022 的 c_deferred
   perform 'finance_oen_approve(jsonb,text)'::regprocedure, 'finance_import_transactions(jsonb)'::regprocedure,
           'finance_save_transaction(uuid,uuid,jsonb)'::regprocedure, 'finance_delete_transaction(uuid,text)'::regprocedure,
           'finance_set_show_participants(uuid,text[],boolean)'::regprocedure, 'finance_sync_tax_reserve(uuid)'::regprocedure;
@@ -74,7 +74,7 @@ begin
        and p.proname not in ('finance_oen_approve', 'finance_import_transactions', 'finance_save_transaction',
                              'finance_delete_transaction', 'finance_set_show_participants', 'finance_sync_tax_reserve')
   ) then
-    raise exception 'FAIL: 有新的函式會寫 transactions，請決定是否加進 0021 的延後清單（c_deferred）';
+    raise exception 'FAIL: 有新的函式會寫 transactions，請決定是否加進 0022 的延後清單（c_deferred）';
   end if;
 end $$;
 
@@ -429,7 +429,7 @@ begin
 end $$;
 
 -- 10. finance_* 明確呼叫路徑（M1：延後）：trigger 在這些函式裡不做事，每支只有函式最後那 1 次重算；
---     結果與稽核筆數和 0021 之前相同；函式結束後（含丟例外後）同一交易的直接寫入照常由 trigger 重算
+--     結果與稽核筆數和 0022 之前相同；函式結束後（含丟例外後）同一交易的直接寫入照常由 trigger 重算
 do $$
 declare
   ea constant uuid := '00000000-0000-0000-0000-0000000000ea';
@@ -488,7 +488,7 @@ begin
   if (select amount from transactions where show_id = ea and auto_generated and deleted_at is null) <> -60 then raise exception 'FAIL: 直接寫入後預留應為 -60'; end if;
 end $$;
 
--- 12. finance_oen_approve（M1）：同一份核准資料分別在「關掉 0021 trigger（= PR 前行為）」與「開著 trigger」下執行，
+-- 12. finance_oen_approve（M1）：同一份核准資料分別在「關掉 0022 trigger（= PR 前行為）」與「開著 trigger」下執行，
 --     比對預留稽核序列（含先後順序）、transactions 稽核總筆數、重算次數、最終預留，必須完全相同；重算次數 = 受影響專案數。
 --     核准甲 f1 已有一筆收入（預留走 UPDATE），明細列 id 順序是 乙、甲、甲、乙、甲、甲（專案交錯，含 income／fee／refund、只有退款、排除成員）
 begin;
@@ -545,7 +545,7 @@ declare
   v_on  jsonb;
   v_real jsonb;
 begin
-  -- (1) 關掉 0021 的三個 trigger（= PR 前）跑一次，記下結果後回滾
+  -- (1) 關掉 0022 的三個 trigger（= PR 前）跑一次，記下結果後回滾
   begin
     alter table transactions disable trigger transactions_sync_tax_reserve_ins;
     alter table transactions disable trigger transactions_sync_tax_reserve_upd;
@@ -680,8 +680,8 @@ begin
 end $$;
 commit;
 
--- 15. 簽章比對的字界（第二次審查 S-3）：0021 用只看 ASCII 的 (^|[^A-Za-z0-9_])，不用跟著 ctype 走的 \m。
---   15a. 直接拿 0021 的兩個樣式比對假的堆疊文字：中日文緊接在簽章前（翻譯沒有空白）、帶 schema 前綴都要比得到；
+-- 15. 簽章比對的字界（第二次審查 S-3）：0022 用只看 ASCII 的 (^|[^A-Za-z0-9_])，不用跟著 ctype 走的 \m。
+--   15a. 直接拿 0022 的兩個樣式比對假的堆疊文字：中日文緊接在簽章前（翻譯沒有空白）、帶 schema 前綴都要比得到；
 --        前面接英數或底線（別的函式名稱）不能比到。不需要任何語系，一定會跑。
 do $$
 declare
@@ -689,7 +689,7 @@ declare
   c_syncing  text := (regexp_match(v_src, 'c_syncing\s+constant text := ''([^'']*)'''))[1];
   c_deferred text := (regexp_match(v_src, 'c_deferred\s+constant text := ''([^'']*)'''))[1];
 begin
-  if c_syncing is null or c_deferred is null then raise exception 'FAIL: 0021 找不到 c_syncing／c_deferred 常數'; end if;
+  if c_syncing is null or c_deferred is null then raise exception 'FAIL: 0022 找不到 c_syncing／c_deferred 常數'; end if;
   if strpos(c_syncing, '\m') > 0 or strpos(c_deferred, '\m') > 0 then raise exception 'FAIL: 簽章字界不該再用 \m（跟著 ctype，非英文翻譯下會比不到）'; end if;
   if not ('PL/pgSQL 函數finance_sync_tax_reserve(uuid) 第 12 行' ~ c_syncing) then raise exception 'FAIL: 中文緊接簽章時 c_syncing 應比得到'; end if;
   if not ('PL/pgSQL関数finance_oen_approve(jsonb,text)の12行目' ~ c_deferred) then raise exception 'FAIL: 日文緊接簽章時 c_deferred 應比得到'; end if;
