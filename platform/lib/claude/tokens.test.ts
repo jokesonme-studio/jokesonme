@@ -1,6 +1,13 @@
+// 最後更新：2026-12-13 16:16（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.5）
+// 修改摘要：新增 API_VERSION 為 2 的斷言（外掛 jokesonme.mjs 要同步）。
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hashSecret, isExpired, isLinkCode, isToken, linkCodeExpiry, newLinkCode, newToken } from "./tokens.ts";
+import { API_VERSION, hashSecret, isExpired, isLinkCode, isToken, linkCodeExpiry, newLinkCode, newToken } from "./tokens.ts";
+
+test("API 版本是 2（新增筆記 API）；改了要同步改外掛 jokesonme.mjs 的 API_VERSION", () => {
+  assert.equal(API_VERSION, 2);
+});
 
 test("連結碼與金鑰格式：jk_link_＋24 位、jk_cl_＋64 位十六進位，每次都不同", () => {
   const c = newLinkCode();

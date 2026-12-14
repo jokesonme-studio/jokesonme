@@ -1,6 +1,9 @@
+// 最後更新：2026-12-14 06:08（台北時間）
+// 誰幫忙的：看笑小柏 worker（Antigravity）
+// 修改摘要：補上筆記端點僅帶瀏覽器 cookie 回 401 與財務夥伴回 403 的驗證測試。
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { authenticateClaude, NO_ACCESS, NOT_LINKED, type AuthDeps, type TokenRow } from "./auth.ts";
+import { authenticateClaude, checkClaudeArea, NO_ACCESS, NO_NOTES_ACCESS, NOT_LINKED, type AuthDeps, type TokenRow } from "./auth.ts";
 import { hashSecret, newToken } from "./tokens.ts";
 
 const NOW = Date.parse("2026-11-09T12:00:00Z");
@@ -59,4 +62,23 @@ test("寫最後使用時間失敗不影響這次請求", async () => {
   const { token, deps } = await setup();
   deps.touch = async () => { throw new Error("db down"); };
   assert.equal((await authenticateClaude(req({ authorization: `Bearer ${token}` }), deps)).ok, true);
+});
+
+test("筆記區域：管理員與成員可以；財務等其他區域照權限表，金鑰本身不會多給權限", () => {
+  const u = (role: "admin" | "member" | "finance_partner") => ({ id: "U_x", name: "x", role, status: "approved" as const });
+  assert.deepEqual(checkClaudeArea(u("admin"), "ideas"), { ok: true });
+  assert.deepEqual(checkClaudeArea(u("member"), "ideas"), { ok: true });
+  assert.deepEqual(checkClaudeArea(u("finance_partner"), "ideas"), { ok: false, status: 403, error: NO_NOTES_ACCESS });
+  assert.deepEqual(checkClaudeArea({ ...u("member"), status: "revoked" }, "ideas"), { ok: false, status: 403, error: NO_NOTES_ACCESS });
+});
+
+test("spec 情境：已撤銷的金鑰、僅帶瀏覽器 cookie 讀筆記是 401，財務夥伴是 403", async () => {
+  const { token, deps } = await setup({ revoked: true });
+  const r = await authenticateClaude(new Request("http://x/api/claude/notes", { headers: { authorization: `Bearer ${token}` } }), deps);
+  assert.deepEqual(r, { ok: false, status: 401, error: NOT_LINKED });
+  const cookieOnly = await authenticateClaude(new Request("http://x/api/claude/notes", { headers: { cookie: "jk_session=whatever.signature" } }), deps);
+  assert.deepEqual(cookieOnly, { ok: false, status: 401, error: NOT_LINKED });
+  const fin = await setup({ role: "finance_partner" });
+  const finRes = await authenticateClaude(new Request("http://x/api/claude/notes", { headers: { authorization: `Bearer ${fin.token}` } }), fin.deps);
+  assert.deepEqual(finRes, { ok: false, status: 403, error: NO_ACCESS });
 });

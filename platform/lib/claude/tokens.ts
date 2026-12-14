@@ -1,10 +1,15 @@
+// 最後更新：2026-12-13 16:15（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.5）
+// 修改摘要：API_VERSION 由 1 改為 2（新增筆記 API，外掛要同步更新）。
+//
 // 連結碼與連結金鑰（change claude-ticket-tools；spec「Link code issuance」「Link exchange」）。
 // 兩者都只在產生當下以明碼出現一次；資料庫只存 hashSecret 的結果。純函式，瀏覽器以外的 Web Crypto 都能跑。
 
 export const LINK_CODE_PREFIX = "jk_link_";
 export const TOKEN_PREFIX = "jk_cl_";
 export const LINK_CODE_TTL_MS = 10 * 60 * 1000;
-export const API_VERSION = 1;
+/** 外掛 jokesonme.mjs 的 API_VERSION 要跟這裡一樣。2：新增筆記 API（change notes-claude-tools-and-filter）。 */
+export const API_VERSION = 2;
 
 const LINK_CODE_RE = /^jk_link_[0-9a-f]{24}$/;
 const TOKEN_RE = /^jk_cl_[0-9a-f]{64}$/;

@@ -1,5 +1,10 @@
+// 最後更新：2026-12-13 16:18（台北時間）
+// 誰幫忙的：Claude Code（Claude Opus 5.5）
+// 修改摘要：withClaudeUser 可指定還要哪個權限區域（筆記端點要 ideas），不符回 403。
+//
 // /api/claude/* 共用：驗證金鑰、回 JSON、把票整理成給 Claude 看的樣子（change claude-ticket-tools）。
-import { authenticateClaude, type ClaudeUser } from "./auth.ts";
+import type { Area } from "../auth/access.ts";
+import { authenticateClaude, checkClaudeArea, type ClaudeUser } from "./auth.ts";
 import { claudeAuthDeps } from "./links.ts";
 import { CATEGORIES, CATEGORY_LABEL, STATUS_LABEL, type TicketCategory } from "../tickets/flow.ts";
 import type { TicketView } from "../tickets/data.ts";
@@ -12,11 +17,15 @@ export function fail(status: number, error: string): Response {
   return json({ error }, status);
 }
 
-/** 驗證通過才執行 fn；驗證失敗直接回 401／403 與中文說明。 */
-export async function withClaudeUser(request: Request, fn: (user: ClaudeUser) => Promise<Response>): Promise<Response> {
+/** 驗證通過才執行 fn；驗證失敗直接回 401／403 與中文說明。area：除了開發頁之外還要哪個區域的權限（例如筆記 ideas）。 */
+export async function withClaudeUser(request: Request, fn: (user: ClaudeUser) => Promise<Response>, area?: Area): Promise<Response> {
   try {
     const a = await authenticateClaude(request, claudeAuthDeps);
     if (!a.ok) return fail(a.status, a.error);
+    if (area) {
+      const c = checkClaudeArea(a.user, area);
+      if (!c.ok) return fail(c.status, c.error);
+    }
     return await fn(a.user);
   } catch (err) {
     console.error("[claude] request failed", err);
