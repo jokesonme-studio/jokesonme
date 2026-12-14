@@ -1,0 +1,22 @@
+# 開 PR／推到 main 時檢查 supabase/migrations 編號沒有撞號（不裝套件、不連資料庫，幾秒鐘）。
+# GitHub 跑 PR 時用的是「PR 合進目前 main」的結果，所以 main 已經有同編號時這裡會紅。
+name: migration-check
+on:
+  pull_request:
+    paths: ["platform/supabase/migrations/**", "platform/lib/migration-names.ts", "platform/scripts/check-migrations.mts"]
+  push:
+    branches: [main]
+    paths: ["platform/supabase/migrations/**"]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: 檢查 migration 編號
+        working-directory: platform
+        run: node --experimental-strip-types --no-warnings scripts/check-migrations.mts
