@@ -21,9 +21,9 @@
 
 ## 4. 合併與正式庫套用
 
-- [ ] 4.1 [after: 3.7] PR #25 更新說明：寫明新 migration 0022、審查修正內容、合併後依下面的步驟套用。
-- [ ] 4.2 （Jesse）套用前先把兩筆周邊成本從「周邊商品」改成支出（平台畫面 = finance_save_transaction；或直接 SQL，交易內先 `set local app.actor = 'migration'`（或明確的維運 actor），否則 audit_row 會丟 missing actor）。改完後立刻對正式庫跑完整的 `scripts/check-tax-reserves.mts`，列出**所有**需要調整的專案並留存清單（不只先前發現的 8 個；改分類造成的預留差異也會在清單上）。
-- [ ] 4.3 [after: 4.2]（Jesse）離峰跑 `npm run db:migrate` 套用 0022；若因 lock timeout 失敗（整支回滾）就稍後重跑。
-- [ ] 4.4 [after: 4.3]（Jesse）同一個維運窗口在交易內 `set local app.actor = 'migration'`（或明確的維運 actor），依 show_id 排序對 4.2 清單上的專案逐一 `select finance_sync_tax_reserve(id)` 後 commit。
-- [ ] 4.5 [after: 4.4]（Jesse）再跑一次 `scripts/check-tax-reserves.mts`，確認 0 個專案需要調整；若不是 0，對新列出的專案重跑 4.4 並調查原因，直到為 0。
-- [ ] 4.6 已套過舊版 0022 的開發庫：手動 `psql -1 -f platform/supabase/migrations/0022_tax_reserve_auto_trigger.sql`（db:migrate 會略過已記錄的 0022）。
+- [x] 4.1 [after: 3.7] PR #25 更新說明：寫明新 migration 0022、審查修正內容、合併後依下面的步驟套用。 （2026-12-15：PR 標題與說明改成 0022，合併前改號以避開筆記的 0021）
+- [x] 4.2 （Jesse）套用前先把兩筆周邊成本從「周邊商品」改成支出（平台畫面 = finance_save_transaction；或直接 SQL，交易內先 `set local app.actor = 'migration'`（或明確的維運 actor），否則 audit_row 會丟 missing actor）。改完後立刻對正式庫跑完整的 `scripts/check-tax-reserves.mts`，列出**所有**需要調整的專案並留存清單（不只先前發現的 8 個；改分類造成的預留差異也會在清單上）。 （2026-12-15 確認：兩筆依靠創意周邊費用已於 2026-12-07 由看笑行政改為行政雜支；套用前 check-tax-reserves 30 個專案 0 個需調整）
+- [x] 4.3 [after: 4.2]（Jesse）離峰跑 `npm run db:migrate` 套用 0022；若因 lock timeout 失敗（整支回滾）就稍後重跑。 （2026-12-15 已套用 0022，三個 trigger 建立）
+- [x] 4.4 [after: 4.3]（Jesse）同一個維運窗口在交易內 `set local app.actor = 'migration'`（或明確的維運 actor），依 show_id 排序對 4.2 清單上的專案逐一 `select finance_sync_tax_reserve(id)` 後 commit。 （4.2 清單為空，不需重算）
+- [x] 4.5 [after: 4.4]（Jesse）再跑一次 `scripts/check-tax-reserves.mts`，確認 0 個專案需要調整；若不是 0，對新列出的專案重跑 4.4 並調查原因，直到為 0。 （2026-12-15 套用後 check-tax-reserves：30 個專案 0 個需調整）
+- [x] 4.6 已套過舊版 0022 的開發庫：手動 `psql -1 -f platform/supabase/migrations/0022_tax_reserve_auto_trigger.sql`（db:migrate 會略過已記錄的 0022）。 （不適用：沒有套過舊版的共用開發庫，本機測試庫每次重建）
