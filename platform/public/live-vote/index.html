@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
-  最後更新：2026-11-19 04:26
-  誰幫忙的：Claude Code（Claude Opus 5.5）
-  修改摘要：控制台「勝隊獎勵文字」改成「輸贏附帶」：可選勝隊獎勵或輸隊懲罰，預設輸隊要穿囚服拍照
+  最後更新：2026-12-17 08:35
+  誰幫忙的：OpenBot／Claude
+  修改摘要：輸贏附帶搬進「本場設定」，按儲存本場設定存到伺服器，所有投影裝置一致；預設懲罰換成芭樂設計的超恥一發役
 -->
 <html lang="zh-Hant">
   <head>
@@ -13,7 +13,7 @@
     <title>看我笑話現場投票｜雙隊 PK</title>
     <link rel="stylesheet" href="./style.css?v=13" />
     <script src="../love-improv/vendor/qrcode.js" defer></script>
-    <script type="module" src="./stage.mjs?v=19"></script>
+    <script type="module" src="./stage.mjs?v=20"></script>
   </head>
   <body class="stage-page">
     <div class="top-space" aria-hidden="true"></div>
@@ -183,6 +183,22 @@
                 required
             /></label>
           </div>
+          <div class="form-row" style="grid-template-columns: 1fr 2fr">
+            <label
+              >輸贏附帶<select id="stake-type">
+                <option value="penalty">輸隊懲罰</option>
+                <option value="reward">勝隊獎勵</option>
+              </select></label
+            ><label
+              ><span id="stake-label">輸隊懲罰文字</span
+              ><input
+                id="stake-text"
+                type="text"
+                maxlength="120"
+                value="要做出芭樂設計的超恥一發役！"
+                placeholder="要……（前面自動接輸隊名稱；留空只顯示勝隊）"
+            /></label>
+          </div>
           <div id="team-editors" class="team-editors"></div>
         </fieldset>
         <button id="save-settings" type="submit">儲存本場設定</button>
@@ -190,21 +206,6 @@
       <section>
         <h3>投影與效果 <small>只影響這台裝置，自動記住</small></h3>
         <div class="preferences">
-          <label
-            >輸贏附帶<select id="stake-type">
-              <option value="penalty">輸隊懲罰</option>
-              <option value="reward">勝隊獎勵</option>
-            </select></label
-          >
-          <label
-            ><span id="stake-label">輸隊懲罰文字</span
-            ><input
-              id="stake-text"
-              type="text"
-              maxlength="120"
-              value="要穿囚服拍照！"
-              placeholder="要……（前面自動接輸隊名稱；留空只顯示勝隊）"
-          /></label>
           <label
             >文字大小<input
               id="font-scale"
