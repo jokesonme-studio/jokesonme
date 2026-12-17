@@ -1,6 +1,6 @@
 // 最後更新：2026-12-17 08:35
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：輸贏附帶改成本場設定的一部分：新增檢查（validateStake）、從場次讀取（sessionStake），排練存檔也帶上
+// 修改摘要：輸贏附帶改成本場設定的一部分（validateStake、sessionStake）；本場預設懲罰換成芭樂設計的超恥一發役
 export const ROSTER = [
   "傑哥",
   "芭樂",
@@ -244,20 +244,24 @@ export function victorySoundPreferences(saved = {}) {
   };
 }
 
-/** 輸贏附帶的本場預設：輸的那隊要穿囚服拍照。 */
+/** 輸贏附帶的本場預設：輸的那隊要做出芭樂設計的超恥一發役（2026-12-17 起；之前是穿囚服拍照）。 */
 export const DEFAULT_STAKE = Object.freeze({
   stakeType: "penalty",
-  stake: "要穿囚服拍照！",
-  stakeVersion: 1,
+  stake: "要做出芭樂設計的超恥一發役！",
+  stakeVersion: 2,
 });
 
-/** 舊版只有「勝隊獎勵文字」：第一次載入新版時換成本場預設，之後保留控制台手動改的內容。 */
+/**
+ * 這台瀏覽器記住的輸贏附帶（場次還沒存時才用得到）。
+ * 本場預設換新時把版本加一：舊版設定第一次載入新版時換成新預設，之後保留控制台手動改的內容。
+ */
 export function stakePreferences(saved = {}) {
-  if (saved.stakeVersion !== 1) return { ...DEFAULT_STAKE };
+  if (saved.stakeVersion !== DEFAULT_STAKE.stakeVersion)
+    return { ...DEFAULT_STAKE };
   return {
     stakeType: saved.stakeType === "reward" ? "reward" : "penalty",
     stake: typeof saved.stake === "string" ? saved.stake : "",
-    stakeVersion: 1,
+    stakeVersion: DEFAULT_STAKE.stakeVersion,
   };
 }
 
