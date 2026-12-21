@@ -1,6 +1,6 @@
-// 最後更新：2026-12-14 14:40（台北時間）
-// 誰幫忙的：看笑小柏 worker（Claude Opus 5.5）
-// 修改摘要：第十輪：新增返回箭頭（IconArrowLeft）與分類標籤（IconLabel），給 Keep 式筆記畫面的頂部返回與底部分類 icon。
+// 最後更新：2026-12-21
+// 誰幫忙的：Claude Code（Claude Opus 5.5）
+// 修改摘要：新增影片播放圖示（IconVideo），給側欄「YouTube 排程」。前一輪：返回箭頭（IconArrowLeft）與分類標籤（IconLabel）。
 // 線條圖示（導覽、按鈕用）。stroke 跟著文字顏色走，大小由 CSS 決定。
 type P = { className?: string };
 const svg = (path: React.ReactNode) =>
@@ -25,6 +25,7 @@ export const IconHome = svg(<><path d="M4 11l8-7 8 7" /><path d="M6 10v10h12V10"
 export const IconTicket = svg(<><path d="M4 7.5A1.5 1.5 0 0 1 5.5 6h13A1.5 1.5 0 0 1 20 7.5V10a2 2 0 0 0 0 4v2.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5V14a2 2 0 0 0 0-4z" /><path d="M14 6v12" strokeDasharray="2 2.5" /></>);
 export const IconToolbox = svg(<><rect x="3.5" y="8" width="17" height="11.5" rx="2.5" /><path d="M9 8V6a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 6v2" /><path d="M3.5 13h17M10.5 13v2h3v-2" /></>);
 export const IconDeal = svg(<><path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1.5 1.5 0 0 1 0 2.1l-6.6 6.6a1.5 1.5 0 0 1-2.1 0z" /><circle cx="8" cy="8" r="1.6" /></>);
+export const IconVideo = svg(<><rect x="3" y="5" width="18" height="14" rx="4" /><path d="M10.5 9.3v5.4l4.5-2.7z" /></>);
 export const IconGrip = svg(<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" strokeWidth="2.8" />);
 export const IconTrash = svg(<><path d="M4.5 7h15M10 4h4M6.5 7l1 13h9l1-13" /><path d="M10 11v5.5M14 11v5.5" /></>);
 export const IconMore = svg(<path d="M6 12h.01M12 12h.01M18 12h.01" strokeWidth="3" />);

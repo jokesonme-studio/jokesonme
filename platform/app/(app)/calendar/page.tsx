@@ -1,10 +1,12 @@
+// 最後更新：2026-12-21
+// 誰幫忙的：Claude Code（Claude Opus 5.5）
+// 修改摘要：行事曆拿掉演出待辦（不再讀 listTodos、圖例移除「待辦截止」），只留演出與內部行程。
 import Link from "next/link";
 import { requirePage } from "@/lib/auth/current";
 import { showCalendarFeed } from "@/lib/calendar/feed";
 import { eventsInRange } from "@/lib/calendar/ics";
 import { buildDays, monthGrid, shiftMonth, type DayItem } from "@/lib/calendar/days";
 import { listEvents } from "@/lib/events";
-import { listTodos } from "@/lib/todos";
 import { formatMonthDay, formatTaipeiStamp, todayInTaipei } from "@/lib/dates";
 import TopBar from "@/components/top-bar";
 import { IconChevron, IconChevronLeft, IconPlus } from "@/components/icons";
@@ -13,7 +15,8 @@ import { removeEvent, saveEvent } from "./actions";
 const KIND_LABEL = { show: "演出", event: "行程", todo: "待辦" } as const;
 const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
 
-// 行事曆（spec: team-calendar「Calendar page with three layers」）：演出（公開日曆、唯讀）＋內部行程＋待辦截止日。
+// 行事曆（spec: team-calendar「Calendar page with three layers」）：演出（公開日曆、唯讀）＋內部行程。
+// 2026-12-21 起不再顯示待辦截止日（Jesse 指示，待辦只在聊天室提醒）；buildDays 介面不變，LINE 摘要等其他呼叫端照舊。
 export default async function CalendarPage({ searchParams }: PageProps<"/calendar">) {
   const sp = await searchParams;
   const me = await requirePage("planning", "/calendar");
@@ -24,10 +27,10 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
   const picked = typeof sp.d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.d) && grid.includes(sp.d) ? sp.d : today.startsWith(month) ? today : `${month}-01`;
 
   const actor = `user:${me.id}` as const;
-  const [feed, events, todos] = await Promise.all([showCalendarFeed(), listEvents(actor, from, to), listTodos(actor)]);
+  const [feed, events] = await Promise.all([showCalendarFeed(), listEvents(actor, from, to)]);
   const shows = "text" in feed ? eventsInRange(feed.text, from, to) : [];
-  const due = todos.filter((t) => t.dueDate && !t.doneAt).map((t) => ({ id: t.id, title: t.title, dueDate: t.dueDate! }));
-  const days = buildDays(from, to, shows, events, due);
+  // 2026-12-21 Jesse：演出待辦（演後問卷、公關票、明信片…）不再放行事曆，只在聊天室提醒；待辦一律傳空陣列。
+  const days = buildDays(from, to, shows, events, []);
   const dayItems = days.get(picked) ?? [];
   const editing = typeof sp.edit === "string" ? events.find((e) => e.id === sp.edit) : undefined;
   const sheetOpen = sp.new === "1" || editing;
@@ -41,7 +44,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
       <div className="content cal-split">
         <section>
           {feed.status === "stale" ? <div className="notice">演出資料停在 {formatTaipeiStamp(feed.fetchedAt)}</div> : null}
-          {feed.status === "missing" ? <div className="notice">演出資料讀不到，目前只顯示內部行程與待辦。</div> : null}
+          {feed.status === "missing" ? <div className="notice">演出資料讀不到，目前只顯示內部行程。</div> : null}
           <div className="cal-nav">
             <Link href={`/calendar?m=${shiftMonth(month, -1)}`} aria-label="上個月"><IconChevronLeft /></Link>
             <b>{y} 年 {m} 月</b>
@@ -65,7 +68,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
               );
             })}
           </div>
-          <div className="cal-legend"><span><i className="show" />演出</span><span><i className="event" />內部行程</span><span><i className="todo" />待辦截止</span></div>
+          <div className="cal-legend"><span><i className="show" />演出</span><span><i className="event" />內部行程</span></div>
         </section>
         <section>
           <div className="section"><h2>{formatMonthDay(picked)}</h2><span>{dayItems.length ? `${dayItems.length} 項` : ""}</span></div>

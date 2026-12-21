@@ -1,6 +1,6 @@
-// 最後更新：2026-11-28 19:30
+// 最後更新：2026-12-21
 // 誰幫忙的：Claude Code（Claude Opus 5.5）
-// 修改摘要：清單最下面加「商演合作」入口（/deals），手機底部導覽沒有這一項，從這裡進。
+// 修改摘要：「商演合作」下面加「YouTube 頻道影片排程」入口（/youtube-schedule），手機底部導覽沒有這一項，從這裡進。
 import Link from "next/link";
 import { requirePage } from "@/lib/auth/current";
 import { daysBetween, listPerformances, pickableShows, seriesOf, SHOW_SERIES, SHOW_TYPE_LABEL, type Show } from "@/lib/shows";
@@ -63,6 +63,10 @@ export default async function ShowsPage({ searchParams }: PageProps<"/shows">) {
         ) : null}
         <Link href="/deals" className="card link-row">
           <span className="row-main"><b>商演合作</b><span className="meta">報價原則、參考價位與過往報價紀錄</span></span>
+          <IconChevron className="chev" />
+        </Link>
+        <Link href="/youtube-schedule" className="card link-row">
+          <span className="row-main"><b>YouTube 頻道影片排程</b><span className="meta">每週三上片排程、空窗期與補片方案</span></span>
           <IconChevron className="chev" />
         </Link>
       </div>
