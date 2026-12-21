@@ -1,6 +1,6 @@
-/* 最後更新：2026-12-15 07:25（台北時間）
-   誰幫忙的：Cub／Claude Code（Claude Opus 5.5）
-   修改摘要：審查補修：衝突提示改成直式並排顯示別處的版本（.nform-conflict-*）。第十一輪：分類視窗 .keep-cat 手機桌機一律畫面置中（不再從底部滑出，max-height min(80dvh, 560px) 內部捲動）；工具列「＋」在手機隱藏（只留懸浮「＋」）。第十輪（Google Keep 體驗）：詳情視窗與筆記表單樣式換成 Keep 式筆記畫面（.keep-*：手機全螢幕、桌機置中；閱讀與編輯同字級；底部純 icon 列與分類 chip、⋮ 選單；分類抽屜 .keep-cat；容器跟著 --vv-top／--vv-height 縮到鍵盤上方），刪掉沒用到的 .note-detail-*、.note-form-sheet、.nform-text／actions／archive／pick-*。第九輪：「＋ 新增分類」（.nform-add-cat*）。第八輪以前：見 git 紀錄。 */
+/* 最後更新：2026-12-21
+   誰幫忙的：Claude Code（Claude Opus 5.5）
+   修改摘要：新增 YouTube 頻道影片排程（.yt-*：摘要卡、排程清單、狀態標籤、焦點與空窗列突顯）。前一輪：審查補修：衝突提示改成直式並排顯示別處的版本（.nform-conflict-*）。第十一輪：分類視窗 .keep-cat 手機桌機一律畫面置中（不再從底部滑出，max-height min(80dvh, 560px) 內部捲動）；工具列「＋」在手機隱藏（只留懸浮「＋」）。第十輪（Google Keep 體驗）：詳情視窗與筆記表單樣式換成 Keep 式筆記畫面（.keep-*：手機全螢幕、桌機置中；閱讀與編輯同字級；底部純 icon 列與分類 chip、⋮ 選單；分類抽屜 .keep-cat；容器跟著 --vv-top／--vv-height 縮到鍵盤上方），刪掉沒用到的 .note-detail-*、.note-form-sheet、.nform-text／actions／archive／pick-*。第九輪：「＋ 新增分類」（.nform-add-cat*）。第八輪以前：見 git 紀錄。 */
 /* 視覺：Soft UI，2026-11-12 改版（openspec change soft-ui-orange）。
    象牙白底；卡片微微浮起、沒有外框；按鈕是膠囊形；輸入類元件往內凹。
    強調色只有橘色：「下一場」大卡、主要按鈕與＋、目前分頁、選取狀態、急件日期、勾選框、進度條、圖表主要系列。 */
@@ -1179,4 +1179,40 @@ html:has(.keep-cat), body:has(.keep-cat) { overflow: hidden; }
   body:has(.keep-sheet) .notes-toast-region { bottom: 24px; }
   .keep-bar { background: var(--surface); padding: 6px 10px 8px; }
   .keep-icon-box { background: var(--ground); }
+}
+
+/* YouTube 頻道影片排程（/youtube-schedule）：摘要卡、排程清單、狀態標籤。只用既有變數。 */
+.yt-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.yt-summary .card { margin: 0; }
+.yt-sum { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.yt-sum-label { font-size: var(--fs-secondary); color: var(--ink-2); }
+.yt-sum-value { font-size: var(--fs-title); font-weight: 700; font-variant-numeric: tabular-nums; }
+.yt-sum-sub { font-size: var(--fs-secondary); color: var(--ink-3); line-height: 1.5; }
+.yt-sum.focus { background: var(--brand-4); }
+.yt-sum.focus .yt-sum-value { color: var(--brand-deep); }
+.yt-sum.gap { background: var(--warning-bg); }
+.yt-sum.gap .yt-sum-value { color: var(--warning); }
+.yt-list { list-style: none; margin: 0 0 18px; padding: 0; }
+.yt-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.yt-no { min-width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; background: var(--ground-2); color: var(--ink-2); font-size: var(--fs-secondary); font-weight: 700; font-variant-numeric: tabular-nums; }
+.yt-date { font-variant-numeric: tabular-nums; }
+.yt-title { margin-top: 6px; font-weight: 700; line-height: 1.5; }
+.yt-status { padding: 1px 10px; border-radius: 999px; font-size: var(--fs-secondary); font-weight: 700; line-height: 1.6; background: var(--ground); color: var(--ink-2); }
+.yt-status.done { background: var(--success-bg); color: var(--success); }
+.yt-status.pending { background: var(--ground-2); color: var(--ink-2); }
+.yt-status.target { background: var(--brand); color: #fff; }
+.yt-status.holiday { background: var(--warning-bg); color: var(--warning); }
+.yt-status.last { background: var(--mist); color: var(--ink); }
+.yt-status.gap { background: var(--danger-bg); color: var(--danger-fin); }
+.yt-status.next { background: var(--brand-4); color: var(--brand-deep); }
+.yt-flag { padding: 1px 10px; border-radius: 999px; font-size: var(--fs-secondary); font-weight: 700; line-height: 1.6; background: var(--brand-4); color: var(--brand-deep); }
+.yt-flag.gap { background: var(--danger-bg); color: var(--danger-fin); }
+.yt-row.focus { background: var(--brand-4); box-shadow: inset 4px 0 0 var(--brand), var(--raise-sm); }
+.yt-row.gap { background: var(--danger-bg); box-shadow: inset 4px 0 0 var(--danger-fin), var(--raise-sm); }
+.yt-source { font-size: var(--fs-secondary); color: var(--ink-2); line-height: 1.7; }
+@media (min-width: 900px) {
+  .yt-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .yt-row { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 4px 20px; }
+  .yt-row-head { grid-row: span 3; align-content: start; }
+  .yt-row .yt-title { margin-top: 0; }
 }
