@@ -80,7 +80,7 @@ export default function AccountReconciliation({ split, pending, candidates }: { 
         <div role="status">
           {typed !== "" && value === null ? <p>請輸入數字</p> : null}
           {diff === null ? null : diff === 0 ? <p className="ok">對上了，一毛不差</p> : diff > 0 ? (
-            <p className="off"><b>銀行多了 {money(diff)}</b>可能有收入沒登記，或有支出登記了但還沒付。</p>
+            <p className="off"><b>銀行多了 {money(diff)}</b>可能有收入沒登記，或有支出、成員出款登記了但還沒匯出去。</p>
           ) : (
             <p className="off"><b>銀行少了 {money(-diff)}</b>可能有支出沒登記，或有收入登記了但還沒入帳。</p>
           )}
