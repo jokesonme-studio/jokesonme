@@ -1,5 +1,5 @@
 "use client";
-// 財務總覽最上方的「射程範圍帳戶」（spec: account-reconciliation）。
+// 財務總覽最下方的「射程範圍帳戶」（spec: account-reconciliation）。
 // 最後更新：2026-12-25　誰幫忙的：Cub／Claude Code（Claude Opus 5.6）
 // 修改摘要：新增。兩邊各有多少錢、輸入銀行餘額看差額、標記還沒進出帳戶的收支。輸入的餘額只在畫面上比對，不儲存。
 import { useState, useTransition } from "react";

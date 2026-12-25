@@ -22,7 +22,7 @@ import { IconChevron } from "@/components/icons";
 const money = (n: number) => `${n < 0 ? "−" : ""}$${Math.abs(Math.round(n)).toLocaleString()}`;
 const cls = (n: number) => (n >= 0 ? "pos" : "neg");
 
-// 財務總覽（2026-11-03 改版；2026-11-12 瘦身，spec finance-overview）：右下角＋新增收支（先選專案）→ 年度選擇 → 年度 KPI → 每月收支圖＋收入組成 → 成員分潤卡（上方提示以前年度未付）→ 付費會員 → 演出收支前 5 列
+// 財務總覽（2026-11-03 改版；2026-11-12 瘦身，spec finance-overview）：右下角＋新增收支（先選專案）→ 年度選擇 → 年度 KPI → 每月收支圖＋收入組成 → 成員分潤卡（上方提示以前年度未付）→ 付費會員 → 演出收支前 5 列 → 射程範圍帳戶對帳（最下面，只有管帳的人要看）
 export default async function FinanceOverview({ searchParams }: PageProps<"/finance">) {
   const sp = await searchParams;
   const me = await requirePage("finance", "/finance");
@@ -63,11 +63,6 @@ export default async function FinanceOverview({ searchParams }: PageProps<"/fina
       <FinanceHead me={me} active="overview" title="財務" sub={`${year} 年度（台北日曆年）`} pendingCount={pending} />
       <div className="content">
         <FinanceSchedule events={schedule} />
-        <AccountReconciliation
-          split={accountSplit(allTxs, settlements, repayments, today)}
-          pending={allTxs.filter((t) => isPending(t, today)).map(accountRow)}
-          candidates={pendingCandidates(allTxs, since).filter((t) => t.date <= today).map(accountRow)}
-        />
         <div className="toolbar">
           <FinanceYearSelect years={years} value={year} />
           <span className="toolbar-note">{txs.length} 筆有效收支</span>
@@ -133,6 +128,11 @@ export default async function FinanceOverview({ searchParams }: PageProps<"/fina
 
         <a className="toggle-done" href={FORECAST_URL} target="_blank" rel="noreferrer">財務預估（Google Sheet）↗</a>
         <a className="toggle-done" href="/api/finance/export">下載全部收支（CSV）</a>
+        <AccountReconciliation
+          split={accountSplit(allTxs, settlements, repayments, today)}
+          pending={allTxs.filter((t) => isPending(t, today)).map(accountRow)}
+          candidates={pendingCandidates(allTxs, since).filter((t) => t.date <= today).map(accountRow)}
+        />
       </div>
     </main>
   );
