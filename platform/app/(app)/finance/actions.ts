@@ -8,7 +8,8 @@ import { revalidatePath } from "next/cache";
 import { requireAction } from "@/lib/auth/current";
 import { db } from "@/lib/supabase";
 import { defaultSettlementYear, INCOME_CATEGORIES, MANUAL_EXPENSE_CATEGORIES, MEMBERS, normalizeExcluded } from "@/lib/finance/calc";
-import { importTransactions, listTransactions, saveTransactionRow, setShowParticipants as setShowParticipantsDb, softDeleteTransaction } from "@/lib/finance/data";
+import { importTransactions, listTransactions, saveTransactionRow, setCashPendingRow, setShowParticipants as setShowParticipantsDb, softDeleteTransaction } from "@/lib/finance/data";
+import { isDuoMember } from "@/lib/finance/account";
 import { approveOenLines, listPendingLines, markOenLinesHistorical, reassignOenLines, skipOenLines, unskipOenLines } from "@/lib/finance/oen";
 import { inferParticipants } from "@/lib/finance/participants";
 import { listShows } from "@/lib/shows";
@@ -124,6 +125,10 @@ async function addLedger(table: "settlements" | "advance_repayments", fd: FormDa
     const forYear = s(fd, "for_year") || defaultSettlementYear(date);
     if (!/^\d{4}$/.test(forYear)) throw new Error("分潤年度不正確");
     row.for_year = Number(forYear);
+    // 哪一邊的錢（0023）：傑哥、柏文一定要選，其他人只會是工作室
+    const pool = s(fd, "pool");
+    if (isDuoMember(member) && pool !== "studio" && pool !== "duo") throw new Error("請選擇這筆是看我笑話工作室還是支薪好友的錢");
+    row.pool = isDuoMember(member) ? pool : "studio";
   }
   const { error } = await db(`user:${me.id}`).from(table).insert(row);
   if (error) throw new Error(error.message);
@@ -133,6 +138,17 @@ async function addLedger(table: "settlements" | "advance_repayments", fd: FormDa
 /** 成員結算：只記利潤分配，不夾帶代墊還款。 */
 export async function addSettlement(fd: FormData): Promise<ActionResult> {
   return guarded(() => addLedger("settlements", fd));
+}
+
+/** 帳戶對帳：標記這筆錢還沒（或已經）進出射程範圍帳戶。不影響損益與分潤。 */
+export async function setCashPending(fd: FormData): Promise<ActionResult> {
+  return guarded(async () => {
+    const me = await requireAction("finance");
+    const id = s(fd, "id");
+    if (!id) throw new Error("找不到這筆收支");
+    await setCashPendingRow(`user:${me.id}`, id, s(fd, "pending") === "1");
+    revalidateFinance();
+  });
 }
 
 /** 代墊還款：代墊結清狀態由這本帳 FIFO 推導。 */
