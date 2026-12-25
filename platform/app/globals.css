@@ -1216,3 +1216,31 @@ html:has(.keep-cat), body:has(.keep-cat) { overflow: hidden; }
   .yt-row-head { grid-row: span 3; align-content: start; }
   .yt-row .yt-title { margin-top: 0; }
 }
+
+/* 財務總覽：射程範圍帳戶對帳。只用既有變數。 */
+.acct-pools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.acct-pool { background: var(--surface-2); border-radius: 18px; padding: 14px 16px; min-width: 0; }
+.acct-pool h3, .acct-sub { margin: 0; font-size: var(--fs-body); font-weight: 700; }
+.acct-pool > strong { display: block; font-size: 28px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.acct-pool dl { margin: 8px 0 0; font-size: var(--fs-secondary); }
+.acct-pool dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
+.acct-pool dt { color: var(--ink-2); }
+.acct-pool dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.acct-check { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 16px 0; }
+.acct-check > div:first-child span { display: block; font-size: var(--fs-secondary); color: var(--ink-2); }
+.acct-check strong { font-size: var(--fs-title); font-variant-numeric: tabular-nums; }
+.acct-check .field { margin: 0; }
+.acct-check p { margin: 0; font-size: var(--fs-secondary); line-height: 1.6; }
+.acct-check p b { display: block; font-size: var(--fs-body); }
+.acct-check .ok { color: var(--success); font-weight: 700; }
+.acct-check .off b { color: var(--danger-fin); }
+.acct-rows { list-style: none; margin: 4px 0 12px; padding: 0; }
+.acct-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line-2); }
+.acct-rows li:last-child { border-bottom: 0; }
+.acct-rows b { display: block; font-size: var(--fs-secondary); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-rows li > div span { display: block; font-size: var(--fs-secondary); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-more summary { cursor: pointer; padding: 10px 0; font-size: var(--fs-secondary); font-weight: 500; }
+@media (min-width: 900px) {
+  .acct-pools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .acct-check { grid-template-columns: auto minmax(0, 260px) minmax(0, 1fr); align-items: end; gap: 28px; }
+}

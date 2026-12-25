@@ -2,6 +2,7 @@
 // 財務分析頁的「新增結算」「新增代墊還款」面板。
 import { useState, useTransition } from "react";
 import { addRepayment, addSettlement, type ActionResult } from "@/app/(app)/finance/actions";
+import { isDuoMember } from "@/lib/finance/account";
 import { defaultSettlementYear } from "@/lib/finance/calc";
 
 export default function LedgerButtons({ members, today }: { members: readonly string[]; today: string }) {
@@ -9,6 +10,8 @@ export default function LedgerButtons({ members, today }: { members: readonly st
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   const [date, setDate] = useState(today);
+  const [member, setMember] = useState("");
+  const show = (which: "settlement" | "repayment") => { setMember(""); setOpen(which); };
   const title = open === "settlement" ? "新增結算（利潤分配，已收款）" : "新增代墊還款";
   // 分潤年度：預設照規則（1 月出款歸前一年），可改；選項是出款年與前一年
   const defaultYear = defaultSettlementYear(date);
@@ -18,8 +21,8 @@ export default function LedgerButtons({ members, today }: { members: readonly st
     <>
       {msg ? <div className="notice" role="status">{msg.text}</div> : null}
       <div className="actions" style={{ marginBottom: 12 }}>
-        <button className="btn btn-primary" type="button" onClick={() => setOpen("settlement")}>新增結算</button>
-        <button className="btn btn-ghost" type="button" onClick={() => setOpen("repayment")}>新增代墊還款</button>
+        <button className="btn btn-primary" type="button" onClick={() => show("settlement")}>新增結算</button>
+        <button className="btn btn-ghost" type="button" onClick={() => show("repayment")}>新增代墊還款</button>
       </div>
       {open ? (
         <div className="sheet-backdrop" onClick={() => setOpen(null)}>
@@ -48,11 +51,21 @@ export default function LedgerButtons({ members, today }: { members: readonly st
             >
               <label className="field">
                 <span>成員</span>
-                <select className="select" name="member" required defaultValue="">
+                <select className="select" name="member" required value={member} onChange={(e) => setMember(e.target.value)}>
                   <option value="" disabled>選擇成員</option>
                   {members.map((m) => <option key={m} value={m}>{m}</option>)}
                 </select>
               </label>
+              {open === "settlement" && isDuoMember(member) ? (
+                <label className="field">
+                  <span>這筆是哪一邊的錢</span>
+                  <select className="select" name="pool" key={member} required defaultValue="">
+                    <option value="" disabled>請選擇</option>
+                    <option value="studio">看我笑話工作室的分潤</option>
+                    <option value="duo">支薪好友（專場、商演）</option>
+                  </select>
+                </label>
+              ) : null}
               <label className="field">
                 <span>{open === "settlement" ? "金額（利潤；沖回錯誤結算可填負數，並寫備註）" : "還款金額"}</span>
                 <input className="input" name="amount" type="number" inputMode="decimal" min={open === "settlement" ? undefined : "1"} step="any" required />
