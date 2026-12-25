@@ -7,7 +7,7 @@ import { setCashPending } from "@/app/(app)/finance/actions";
 import { formatMonthDay } from "@/lib/dates";
 import { POOL_LABEL, type AccountSplit, type Pool } from "@/lib/finance/account";
 
-export type AccountRow = { id: string; pool: Pool; date: string; showName: string; category: string; notes: string; amount: number };
+export type AccountRow = { id: string; pool: Pool; date: string; showName: string; category: string; notes: string; amount: number; future: boolean };
 
 const money = (n: number) => `${n < 0 ? "−" : ""}$${Math.abs(Math.round(n)).toLocaleString()}`;
 
@@ -53,9 +53,9 @@ export default function AccountReconciliation({ split, pending, candidates }: { 
         <span>{formatMonthDay(r.date)}・{r.showName}・{POOL_LABEL[r.pool]}</span>
       </div>
       <span className={`amount ${r.amount >= 0 ? "pos" : "neg"}`}>{money(r.amount)}</span>
-      <button className="btn btn-ghost btn-sm" type="button" disabled={busy} onClick={() => mark(r.id, !on)}>
+      {r.future ? <span className="tag">日期還沒到</span> : <button className="btn btn-ghost btn-sm" type="button" disabled={busy} onClick={() => mark(r.id, !on)}>
         {on ? (r.amount >= 0 ? "已入帳" : "已付款") : r.amount >= 0 ? "還沒入帳" : "還沒付款"}
-      </button>
+      </button>}
     </li>
   );
 

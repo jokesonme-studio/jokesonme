@@ -1,7 +1,7 @@
 // 財務資料的讀取與寫入（伺服器端）。所有寫入以本人為 actor（x-actor header 會跟著 RPC 進到資料庫，audit trigger 照記）。
 // 寫收支與重算稅務預留合併在資料庫函式裡（supabase/migrations/0013_finance_rules.sql），同一交易、失敗就全部不寫。
 import { db, type Actor } from "../supabase.ts";
-import type { Ledger, Tx } from "./calc.ts";
+import { MEMBERS, type Ledger, type Tx } from "./calc.ts";
 
 export type TxRow = Tx & { showId: string; oenKey: string | null };
 
@@ -113,10 +113,10 @@ async function rpc<T>(actor: Actor, fn: string, args: Record<string, unknown>): 
   return data as T;
 }
 
-/** 標記／取消「錢還沒進出帳戶」（0023）。系統列、成員代墊、Oen 匯入的列不能標。 */
+/** 標記／取消「錢還沒進出帳戶」（0023）。系統列、成員代墊、Oen 匯入的列不能標（規則同 account.ts canMarkPending）。 */
 export async function setCashPendingRow(actor: Actor, id: string, pending: boolean): Promise<void> {
   let q = db(actor).from("transactions").update({ cash_pending: pending }).eq("id", id).is("deleted_at", null);
-  if (pending) q = q.eq("auto_generated", false).is("advanced_by", null).is("oen_key", null);
+  if (pending) q = q.eq("auto_generated", false).or(`advanced_by.is.null,advanced_by.not.in.(${MEMBERS.join(",")})`).or("oen_key.is.null,oen_key.like.accupass:*");
   const { data, error } = await q.select("id");
   if (error) throw new Error(error.message);
   if (!data?.length) throw new Error("這筆收支不能標記，或已經被刪除");

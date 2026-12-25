@@ -24,7 +24,7 @@ begin
   update settlements set pool = 'duo'
    where pool = 'studio' and deleted_at is null and member in ('傑哥', '柏文') and notes like '支薪好友%';
   update transactions set cash_pending = true
-   where not cash_pending and deleted_at is null and not auto_generated and notes like '%尚未入帳%';
+   where not cash_pending and deleted_at is null and not auto_generated and advanced_by is null and oen_key is null and notes like '%尚未入帳%';
 end $$;
 
 insert into _migrations (name) values ('0023_account_reconciliation') on conflict do nothing;

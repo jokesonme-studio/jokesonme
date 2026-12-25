@@ -6,7 +6,7 @@ The 射程範圍 bank account holds money of both 看我笑話工作室 and 支�
 
 ### Requirement: Account balance split by owner
 
-The finance overview SHALL show the amount of money that is expected to be in the 射程範圍 bank account now, split into 看我笑話工作室 and 支薪好友, together with their total. The figures SHALL cover all records regardless of the selected year. A transaction SHALL belong to 支薪好友 when every member sharing it is 傑哥 or 柏文, and to 看我笑話工作室 otherwise. A settlement SHALL be deducted from the side recorded on it. System tax reserves SHALL NOT be deducted because the money is still in the account. An expense advanced by a member SHALL be deducted only to the extent it has been repaid. Unpaid distributions of 傑哥 and 柏文 from studio transactions SHALL count as 看我笑話工作室 money.
+The finance overview SHALL show the amount of money that is expected to be in the 射程範圍 bank account now, split into 看我笑話工作室 and 支薪好友, together with their total. The figures SHALL cover all records regardless of the selected year. A transaction SHALL belong to 支薪好友 when every member sharing it is 傑哥 or 柏文, and to 看我笑話工作室 otherwise. A settlement SHALL be deducted from the side recorded on it. System tax reserves SHALL NOT be deducted because the money is still in the account. Transactions, settlements, and repayments dated after today SHALL NOT affect the balance until their date arrives. An expense advanced by a member SHALL be deducted only to the extent it has been repaid. Unpaid distributions of 傑哥 and 柏文 from studio transactions SHALL count as 看我笑話工作室 money.
 
 #### Scenario: Duo-only show and shared show
 
@@ -38,7 +38,7 @@ The section SHALL let the user type the current bank balance and SHALL show whet
 
 ### Requirement: Records whose money has not moved yet
 
-Users with finance access SHALL be able to mark a transaction as not yet moved in or out of the account and to clear that mark. Marked transactions SHALL be excluded from the balance and listed in the section. The mark SHALL NOT change profit and loss, member distribution, or tax reserve figures. System rows, member-advanced expenses, and imported Oen rows SHALL NOT be markable.
+Users with finance access SHALL be able to mark a transaction as not yet moved in or out of the account and to clear that mark. Marked transactions SHALL be excluded from the balance and listed in the section, as SHALL transactions dated after today. The mark SHALL NOT change profit and loss, member distribution, or tax reserve figures. System rows, member-advanced expenses, and rows imported from Oen payouts SHALL NOT be markable.
 
 #### Scenario: Income not received yet
 

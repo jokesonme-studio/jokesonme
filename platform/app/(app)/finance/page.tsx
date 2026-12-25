@@ -3,7 +3,7 @@ import { requirePage } from "@/lib/auth/current";
 import { listLedger, listTransactions, type TxRow } from "@/lib/finance/data";
 import { listShows, pickableShows, seriesOf, toPickerData } from "@/lib/shows";
 import { commonFund, INCOME_CATEGORIES, MANUAL_EXPENSE_CATEGORIES, incomeComposition, inYear, lastPayoutByMember, memberEarnings, MEMBERS, monthlyTrend, priorYearsUnpaid, taxReserveSummary, yearsOf, yearSummary } from "@/lib/finance/calc";
-import { accountSplit, pendingCandidates, poolOf } from "@/lib/finance/account";
+import { accountSplit, isPending, pendingCandidates, poolOf } from "@/lib/finance/account";
 import { membershipByMonth } from "@/lib/finance/members";
 import { countPendingLines, listMembershipLines } from "@/lib/finance/oen";
 import { financeSchedule } from "@/lib/finance/schedule";
@@ -48,7 +48,7 @@ export default async function FinanceOverview({ searchParams }: PageProps<"/fina
   const schedule = financeSchedule(today, shows.map((s) => ({ name: s.name, type: s.type, series: seriesOf(s), performanceDate: s.performanceDate, kind: s.kind })));
   const thisMonth = today.slice(0, 7);
   // 帳戶對帳看現在的現金，不跟著年度選單
-  const accountRow = (t: TxRow): AccountRow => ({ id: t.id, pool: poolOf(t), date: t.date, showName: t.showName, category: t.category, notes: t.notes, amount: t.amount });
+  const accountRow = (t: TxRow): AccountRow => ({ id: t.id, pool: poolOf(t), date: t.date, showName: t.showName, category: t.category, notes: t.notes, amount: t.amount, future: t.date > today });
   const since = new Date(Date.parse(today) - 90 * 86_400_000).toISOString().slice(0, 10);
   const membership = membershipByMonth(memberLines, year === thisMonth.slice(0, 4) ? thisMonth : `${year}-12`).filter((r) => r.month.startsWith(year));
   const sort = typeof sp.sort === "string" ? sp.sort : undefined;
@@ -64,9 +64,9 @@ export default async function FinanceOverview({ searchParams }: PageProps<"/fina
       <div className="content">
         <FinanceSchedule events={schedule} />
         <AccountReconciliation
-          split={accountSplit(allTxs, settlements, repayments)}
-          pending={allTxs.filter((t) => t.cashPending && !t.advancedBy).map(accountRow)}
-          candidates={pendingCandidates(allTxs, since).map(accountRow)}
+          split={accountSplit(allTxs, settlements, repayments, today)}
+          pending={allTxs.filter((t) => isPending(t, today)).map(accountRow)}
+          candidates={pendingCandidates(allTxs, since).filter((t) => t.date <= today).map(accountRow)}
         />
         <div className="toolbar">
           <FinanceYearSelect years={years} value={year} />
