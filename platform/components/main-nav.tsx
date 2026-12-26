@@ -12,12 +12,12 @@ import { canCapture, PHONE_SECTIONS, sectionOf, sectionsFor, type Section, type 
 
 const ICONS: Record<SectionKey, typeof IconHome> = { home: IconHome, shows: IconMic, calendar: IconCalendar, notes: IconNote, money: IconMoney, tools: IconToolbox };
 
-function Count({ count }: { count: Promise<number> }) {
+function Count({ count, label }: { count: Promise<number>; label: string }) {
   const n = use(count);
-  return n > 0 ? <span className="nav-count">{n}<span className="visually-hidden"> 件輪到你</span></span> : null;
+  return n > 0 ? <span className="nav-count">{n}<span className="visually-hidden"> {label}</span></span> : null;
 }
 
-export default function MainNav({ role, name, member, count }: { role: Role; name: string; member: string | null; count: Promise<number> }) {
+export default function MainNav({ role, name, member, count, pending }: { role: Role; name: string; member: string | null; count: Promise<number>; pending: Promise<number> }) {
   const path = usePathname();
   const here = sectionOf(path);
   const sections = sectionsFor(role);
@@ -27,7 +27,8 @@ export default function MainNav({ role, name, member, count }: { role: Role; nam
     return (
       <Link key={s.key} href={s.href} className={here === s.key ? "on" : undefined} aria-current={here === s.key ? "page" : undefined}>
         <Icon />{s.label}
-        {badge && s.key === "home" ? <Suspense fallback={null}><Count count={count} /></Suspense> : null}
+        {badge && s.key === "home" ? <Suspense fallback={null}><Count count={count} label="件輪到你" /></Suspense> : null}
+        {s.key === "money" ? <Suspense fallback={null}><Count count={pending} label="筆 Oen 等核准" /></Suspense> : null}
       </Link>
     );
   };

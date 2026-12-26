@@ -91,16 +91,15 @@ export default async function FinanceOverview({ searchParams }: PageProps<"/fina
         <FinanceSchedule events={schedule} />
 
         <div className="money-split">
-          <div className="col">
           <section className="tile">
             <div className="section"><h2>每月收入與支出</h2><span>黑線是淨賺</span></div>
             <MonthlyChart rows={months} />
           </section>
+          <div className="col">
           <section className="tile">
             <div className="section"><h2>收入從哪來</h2></div>
             {parts.length ? <CompositionChart parts={parts} total={sum.totalIncome} /> : <Empty>還沒有收入</Empty>}
           </section>
-          </div>
           <section className="tile">
             <div className="tile-head"><h2>最近收支</h2><Link className="more" href="/finance/log">紀錄<IconChevron className="chev" /></Link></div>
             {recent.length ? (
@@ -114,10 +113,11 @@ export default async function FinanceOverview({ searchParams }: PageProps<"/fina
               </ul>
             ) : <Empty>這一年還沒有收支</Empty>}
           </section>
+          </div>
         </div>
 
         <section>
-          <div className="section"><h2>大家分多少</h2><span>長條是已經領走的比例</span></div>
+          <div className="section explain"><h2>大家分多少</h2><span>長條是已經領走的比例</span></div>
           {priorUnpaid.map((p) => (
             <Link key={p.year} className="notice" href={`/finance?year=${p.year}`}>{p.year} 年還有 {p.members} 位成員共 {money(p.amount)} 未付 →</Link>
           ))}
@@ -150,7 +150,7 @@ export default async function FinanceOverview({ searchParams }: PageProps<"/fina
         </section>
 
         <section>
-          <div className="section"><h2>付費會員</h2><span>扣款筆數，不是去重人數</span></div>
+          <div className="section explain"><h2>付費會員</h2><span>同一人扣兩次會算兩筆</span></div>
           {membership.length ? (
             <MembershipChart rows={membership} partialMonth={year === thisMonth.slice(0, 4) ? thisMonth : null} />
           ) : <Empty>這一年沒有會員扣款資料（來源：Oen 明細的會員列）</Empty>}

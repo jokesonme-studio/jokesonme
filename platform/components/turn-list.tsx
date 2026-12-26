@@ -1,5 +1,5 @@
 "use client";
-// 首頁「輪到你」（spec home-dashboard「My turn list」）：待辦直接打勾；核准、驗收只連過去，不在這裡完成。
+// 首頁「輪到你」（spec home-dashboard「My turn list」）：待辦直接打勾；開發票只連過去，不在這裡完成。
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
@@ -53,7 +53,7 @@ export default function TurnList({ items, today }: { items: TurnItem[]; today: s
             </li>
           ) : (
             <li key={i.key}>
-              <span className={`tag${i.kind === "money" ? " amber" : ""}`}>{i.kind === "money" ? "錢" : "開發"}</span>
+              <span className="tag">開發</span>
               <span className="row-main"><b>{i.title}</b><small>{i.source}</small></span>
               <Link className="btn btn-white btn-sm" href={i.href} aria-label={`${i.action}：${i.title}`}>{i.action}</Link>
             </li>

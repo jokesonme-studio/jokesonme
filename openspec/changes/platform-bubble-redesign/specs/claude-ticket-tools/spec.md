@@ -18,7 +18,7 @@ Every `/api/claude/*` endpoint except `link` and `version` SHALL authenticate on
 
 ### Requirement: Agent overview
 
-`GET /api/claude/overview` SHALL return in one response what the key owner should do next: their waiting items in the same order as the home page (without the finance rows), the next performance with date, start time, venue and days left, the next seven days with every day listed even when empty, and the next scheduled upload. Each item SHALL carry an absolute link to its page. When a source cannot be read the response SHALL name it in `unavailable`, so that missing data is never presented as nothing to do. For money the response SHALL carry only a link that opens the web form.
+`GET /api/claude/overview` SHALL return in one response what the key owner should do next: their waiting items in the same order as the home page, the next performance with date, start time, venue and days left, the next seven days with every day listed even when empty, and the next scheduled upload. Each item SHALL carry an absolute link to its page. When a source cannot be read the response SHALL name it in `unavailable`, so that missing data is never presented as nothing to do. For money the response SHALL carry only a link that opens the web form.
 
 #### Scenario: One call answers what is next
 
@@ -37,7 +37,7 @@ Every `/api/claude/*` endpoint except `link` and `version` SHALL authenticate on
 
 ### Requirement: Agent todo and event operations
 
-Through `/api/claude/*` a member SHALL be able to list open todos (`mine`, `all`, `unclaimed`), create a todo, mark a todo done or not done, and create an internal event, with the same role check, storage and audit actor as the web page. A new todo SHALL be assigned to the key owner unless `assignees` names other members. An unknown show, an unknown or ambiguous member name, a date that does not exist, or an empty title SHALL return 400 with a Chinese reason and store nothing. Editing, reassigning and deleting SHALL remain on the web.
+Through `/api/claude/*` a member SHALL be able to list open todos (`mine`, `all`, `unclaimed`), create a todo, mark a todo done or not done, and create an internal event, with the same role check, storage and audit actor as the web page. A new todo SHALL be assigned to the key owner unless `assignees` names other members; an empty list leaves it unclaimed. An unknown show, an unknown or ambiguous member name, a date that does not exist, or an empty title SHALL return 400 with a Chinese reason and store nothing. Editing, reassigning and deleting SHALL remain on the web.
 
 #### Scenario: Todo recorded by an agent
 

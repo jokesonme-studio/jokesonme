@@ -12,7 +12,7 @@ import { Figure } from "@/components/character";
 import { IconCalendar, IconMoney, IconNote, IconTodo } from "@/components/icons";
 import ShowPicker, { type PickerData } from "@/components/show-picker";
 import { TxSheet } from "@/components/tx-board";
-import { CAPTURE_KINDS, kindFor, parseAmount, type CaptureKind } from "@/lib/capture";
+import { CAPTURE_KINDS, kindFor, parseAmount, tooLong, type CaptureKind } from "@/lib/capture";
 import { formatMonthDay } from "@/lib/dates";
 import type { Mood } from "@/lib/characters";
 import { shortShowName } from "@/lib/show-name";
@@ -129,7 +129,7 @@ function CapturePanel(props: {
   }, []);
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return;
-    if (e.key === "Escape") { e.stopPropagation(); onClose(); }
+    if (e.key === "Escape") { e.stopPropagation(); close(); }
     else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void save(); }
     else if (e.key === "Tab" && box.current) {
       const f = [...box.current.querySelectorAll<HTMLElement>("button, textarea, input")].filter((x) => !(x as HTMLButtonElement).disabled && x.offsetParent);
@@ -139,6 +139,7 @@ function CapturePanel(props: {
     }
   };
 
+  const close = () => { if (!saving.current) onClose(); }; // 存到一半不關，免得清掉下一則或存兩次
   const store = async (run: () => Promise<string>) => {
     if (saving.current) return;
     saving.current = true;
@@ -159,6 +160,8 @@ function CapturePanel(props: {
   const save = async () => {
     const t = text.trim();
     if (!t) { setError("先寫一點東西"); input.current?.focus(); return; }
+    const long = tooLong(kind, t);
+    if (long) { setError(long); input.current?.focus(); return; }
     if (kind === "event" && !date) { setError("選一個日期"); box.current?.querySelector<HTMLInputElement>("input[name=date]")?.focus(); return; }
     if (kind === "money") {
       if (!target) return setError("選一場演出或一個科目");
@@ -189,7 +192,7 @@ function CapturePanel(props: {
       <TxSheet
         showId={money.id} showName={money.name} members={data.members} incomeCategories={data.incomeCategories} expenseCategories={data.expenseCategories}
         me={props.me} today={props.today} initial={{ notes: text.trim().replace(/\s+/g, " ").slice(0, 200), amount: parseAmount(text) }} busy={busy} error={error} backLabel="回上一步"
-        onBack={() => { setError(null); setMoney(null); }} onClose={onClose} onDelete={() => {}}
+        onBack={() => { if (saving.current) return; setError(null); setMoney(null); }} onClose={close} onDelete={() => {}}
         onSave={(form) => void store(async () => {
           const r = await saveTransaction(form);
           if (!r.ok) throw new Known(r.error);
@@ -200,14 +203,14 @@ function CapturePanel(props: {
   }
 
   return (
-    <div className="sheet-backdrop" onClick={onClose} onKeyDown={onKeyDown}>
+    <div className="sheet-backdrop" onClick={close} onKeyDown={onKeyDown}>
       <div className="capture" ref={box} role="dialog" aria-modal="true" aria-labelledby="capture-title" onClick={(e) => e.stopPropagation()}>
         <div className="peek" aria-hidden="true"><Figure shape="dome" tone="blue" mood="wow" /><Figure shape="jelly" tone="orange" mood="laugh" /></div>
         <form className="sheet" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <h2 id="capture-title" className="visually-hidden">記一筆</h2>
           <label className="ask">
             <span className="visually-hidden">要記什麼</span>
-            <textarea ref={input} name="text" value={text} maxLength={5000} placeholder="先寫再說，例如：明信片 324 元" onChange={(e) => props.setText(e.target.value)} />
+            <textarea ref={input} name="text" value={text} maxLength={5000} readOnly={busy} placeholder="先寫再說，例如：明信片 324 元" onChange={(e) => props.setText(e.target.value)} />
           </label>
           <fieldset>
             <legend>這是</legend>
@@ -245,7 +248,7 @@ function CapturePanel(props: {
           {error ? <div className="notice" role="alert">{error}</div> : null}
           <div className="capture-actions">
             <button className="btn btn-orange" type="submit" disabled={busy}>{busy ? "存檔中…" : kind === "money" ? "填金額" : "記下來"}</button>
-            <button className="btn btn-ghost" type="button" onClick={() => { props.setText(""); onClose(); }}>先不要</button>
+            <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => { props.setText(""); onClose(); }}>先不要</button>
           </div>
         </form>
       </div>

@@ -16,7 +16,7 @@ Every main page SHALL start with its name as the `h1` and at most one primary ac
 
 ### Requirement: Icon navigation
 
-Below 1000px the platform SHALL show a floating bottom bar with an icon and label for 首頁, 行程, 錢 and 筆記, and the 「記一筆」 button in the centre. At 1000px and above it SHALL show a left sidebar with 記一筆, 首頁, 演出, 錢, 行程, 筆記, 工具 and the member's account. The 首頁 item in the sidebar SHALL show the number of items waiting for the member when it is above 0. The current section SHALL be marked by colour and by `aria-current`. `finance_partner` SHALL see only 錢 and their account at every width.
+Below 1000px the platform SHALL show a floating bottom bar with an icon and label for 首頁, 行程, 錢 and 筆記, and the 「記一筆」 button in the centre. At 1000px and above it SHALL show a left sidebar with 記一筆, 首頁, 演出, 錢, 行程, 筆記, 工具 and the member's account. The 首頁 item in the sidebar SHALL show the number of items waiting for the member when it is above 0. 錢 SHALL show the number of Oen lines pending approval when it is above 0, at every width, for accounts other than `finance_partner`. The current section SHALL be marked by colour and by `aria-current`. `finance_partner` SHALL see only 錢 and their account at every width.
 
 #### Scenario: Phone navigation
 
@@ -35,7 +35,7 @@ Below 1000px the platform SHALL show a floating bottom bar with an icon and labe
 
 ### Requirement: Desktop two-column pages
 
-At 1000px and above the home page, the show page, the calendar and the upload plan SHALL use side-by-side columns: next show and my turn beside the week and notes; notes beside todos and money; month grid beside the selected day; next upload beside the dated list. Below 1000px they SHALL stack.
+At 1000px and above the home page, the show page, the calendar and the upload plan SHALL use side-by-side columns: my money and my turn beside the next show, the week and notes; notes beside todos and money; month grid beside the selected day; next upload beside the dated list. Below 1000px they SHALL stack.
 
 #### Scenario: Show page on a laptop
 

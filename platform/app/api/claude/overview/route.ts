@@ -14,7 +14,7 @@ export async function GET(request: Request): Promise<Response> {
     const today = todayInTaipei();
     const failed: string[] = [];
     const [turn, shows, agenda] = await Promise.all([
-      loadTurnDetail(u.id, u.role, { withPr: true, withMoney: false }),
+      loadTurnDetail(u.id, u.role, { withPr: true }),
       listPerformances(actor),
       loadAgenda(actor, today, addDays(today, 6)).catch((err) => { console.error("[claude] agenda failed", err); failed.push("行程"); return null; }),
     ]);

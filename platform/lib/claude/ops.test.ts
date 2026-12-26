@@ -10,9 +10,8 @@ test("輪到我：待辦與開發票都在、順序不變，財務那幾列不�
   const items = turnItems({
     today: "2026-12-26",
     todos: [{ id: "t1", title: "寄合約", dueDate: "2026-12-20", createdAt: "2026-12-01", showName: "12 月號" }, { id: "t2", title: "訂便當", dueDate: null, createdAt: "2026-12-01", showName: null }],
-    tickets: [{ number: 3, title: "修月曆", state: "review" }], money: [{ showName: "12 月號", count: 5 }],
+    tickets: [{ number: 3, title: "修月曆", state: "review" }],
   });
-  assert.equal(items.filter((i) => i.kind === "money").length, 1);
   const v = turnView(items, O);
   assert.deepEqual(v.map((x) => x.title), ["寄合約", "J-3 修月曆", "訂便當"]);
   assert.ok(!JSON.stringify(v).includes("Oen"));

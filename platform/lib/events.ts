@@ -7,6 +7,7 @@ import type { InternalEvent } from "./calendar/days.ts";
 export type EventRow = InternalEvent & { notes: string; createdBy: string | null };
 export type EventInput = { date: string; time: string | null; title: string; notes: string };
 
+const EVENT_NOTES_MAX = 1000;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** 表單或指令來的值先驗證；回傳錯誤訊息或乾淨的輸入。 */
@@ -17,7 +18,9 @@ export function validateEvent(raw: { date: string; time?: string | null; title: 
   if (title.length > 100) return { error: "標題最多 100 字" };
   if (!isRealDate(raw.date)) return { error: "日期格式不正確" };
   if (time && !TIME.test(time)) return { error: "時間格式要像 19:00" };
-  return { date: raw.date, time, title, notes: (raw.notes ?? "").trim().slice(0, 1000) };
+  const notes = (raw.notes ?? "").trim();
+  if (notes.length > EVENT_NOTES_MAX) return { error: `備註最多 ${EVENT_NOTES_MAX} 字，現在 ${notes.length} 字` };
+  return { date: raw.date, time, title, notes };
 }
 
 export async function listEvents(actor: Actor, from: string, to: string): Promise<EventRow[]> {

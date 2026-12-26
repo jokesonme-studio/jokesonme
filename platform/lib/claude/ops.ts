@@ -17,7 +17,6 @@ type TurnView =
 
 export function turnView(items: readonly TurnItem[], origin: string): TurnView[] {
   return items.flatMap((t): TurnView[] => {
-    if (t.kind === "money") return []; // 金鑰碰不到財務
     if (t.kind === "todo") return [{ kind: "todo" as const, todoId: t.id, title: t.title, show: t.source, dueDate: t.dueDate, overdue: t.overdue, url: `${origin}/todos` }];
     return [{ kind: "ticket" as const, title: t.title, status: t.source, next: t.action, url: origin + t.href }];
   });

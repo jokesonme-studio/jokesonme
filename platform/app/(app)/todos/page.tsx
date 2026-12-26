@@ -4,6 +4,9 @@ import { applyFilter, assignableUsers, groupByShow, listTodos, listUsers, nameMa
 import { listPerformances, pickableShows, toPickerData } from "@/lib/shows";
 import { todayInTaipei } from "@/lib/dates";
 import { displayName } from "@/lib/auth/users";
+import { moodOf } from "@/lib/characters";
+import { MEMBERS } from "@/lib/finance/calc";
+import { Character } from "@/components/character";
 import TopBar from "@/components/top-bar";
 import AddButton from "@/components/add-button";
 import TodoBoard from "@/components/todo-board";
@@ -33,6 +36,11 @@ export default async function TodosPage({ searchParams }: PageProps<"/todos">) {
     all: open.length,
     unclaimed: applyFilter(open, "unclaimed", me.id).length,
   };
+  const crew = MEMBERS.map((name) => {
+    const ids = new Set(users.filter((u) => u.member_name === name).map((u) => u.id));
+    const theirs = open.filter((t) => t.assignees.some((a) => ids.has(a)));
+    return { name, count: theirs.length, mood: moodOf({ overdue: theirs.filter((t) => t.dueDate && t.dueDate < today).length, open: theirs.length }) };
+  });
   const doneParam = showDone ? "1" : undefined;
 
   return (
@@ -44,6 +52,14 @@ export default async function TodosPage({ searchParams }: PageProps<"/todos">) {
         <Link className={filter === "unclaimed" ? "on" : ""} href={q({ f: "unclaimed", done: doneParam })}>未認領 <span className="count">{counts.unclaimed}</span></Link>
       </nav>
       <div className="content">
+        {filter === "all" && !showDone ? (
+          <section className="tile crew-tile">
+            <h2>大家手上</h2>
+            <ul className="crew">
+              {crew.map((c) => <li key={c.name}><Character member={c.name} mood={c.mood} /><b>{c.name}</b><span className="dim">{c.count ? `${c.count} 件` : "沒事"}</span></li>)}
+            </ul>
+          </section>
+        ) : null}
         {showDone ? <div className="notice">正在看已完成的待辦</div> : null}
         <TodoBoard
           key={`${filter}-${doneParam ?? ""}`}

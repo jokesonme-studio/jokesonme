@@ -35,7 +35,7 @@ The platform SHALL provide the YouTube upload plan at `/youtube-schedule` as 上
 #### Scenario: One source
 
 - **WHEN** an upload's date changes in the schedule
-- **THEN** the home page, the calendar, the show page and 上片規劃 all show the new date
+- **THEN** the calendar, the show page and 上片規劃 all show the new date
 
 ### Requirement: Uploads appear on the calendar
 

@@ -21,9 +21,14 @@ The finance overview, labelled 「錢」, SHALL present its sections in this ord
 
 ### Requirement: My money
 
-For a signed-in account that is one of the eight members, the finance overview SHALL show that member's own figures for the selected year: the amount not received yet (most prominent), the amount earned, the amount received, unreimbursed advances when not zero, each earlier year with an unpaid amount, and the date of the last payout. The figures SHALL equal that member's row in the member distribution for the same year. A negative unpaid amount SHALL be labelled 多領了.
+For a signed-in account that is one of the eight members, the finance overview SHALL show that member's own figures for the selected year: the total not received yet across the selected year and every earlier year (most prominent), split by year when an earlier year is unpaid, the amount earned, the amount received, unreimbursed advances when not zero, and the date of the last payout. The figures of each year SHALL equal that member's row in the member distribution for that year. A year whose balance is negative SHALL count as 0 in the total and SHALL NOT reduce another year; it SHALL be labelled 多領了 only when payouts exceed the earned amount.
 
 #### Scenario: Earlier year still unpaid
 
 - **WHEN** 柏文 opens the page in 2027 and 600 of the 2026 share has not been paid
-- **THEN** 「2026 年還沒領」 600 is listed separately from the 2027 figure
+- **THEN** the total includes the 600 and 「2026 年還沒領」 600 is listed on its own row
+
+#### Scenario: First days of a new year
+
+- **WHEN** it is 2027-01-02, 1000 of the 2026 share is unpaid and 2027 has only an expense
+- **THEN** the most prominent figure is 1000

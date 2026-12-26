@@ -115,7 +115,11 @@ export async function createTodo(actor: Actor, t: { title: string; dueDate: stri
 
 /** 勾完成或取消完成；找不到（或已刪除）回 false。 */
 export async function setTodoDone(actor: Actor, id: string, done: boolean, by: string): Promise<boolean> {
-  const { data, error } = await db(actor).from("todos").update(done ? { done_at: new Date().toISOString(), done_by: by } : { done_at: null, done_by: null }).eq("id", id).is("deleted_at", null).select("id");
+  const write = db(actor).from("todos").update(done ? { done_at: new Date().toISOString(), done_by: by } : { done_at: null, done_by: null }).eq("id", id).is("deleted_at", null);
+  const { data, error } = await (done ? write.is("done_at", null) : write).select("id"); // 已經完成的不改完成的人與時間
   if (error) throw new Error(`todo done: ${error.message}`);
-  return (data ?? []).length > 0;
+  if (data?.length || !done) return !!data?.length;
+  const { data: row, error: e } = await db(actor).from("todos").select("id").eq("id", id).is("deleted_at", null).maybeSingle();
+  if (e) throw new Error(`todo done: ${e.message}`);
+  return !!row;
 }

@@ -1022,7 +1022,7 @@ export default function NotesBoard(props: {
             type="search"
             value={query}
             onChange={(e) => handleQueryChange(e.target.value)}
-            placeholder="搜尋筆記標題或內文…（按 / 快速搜尋）"
+            placeholder="搜尋筆記標題或內文"
             aria-label="搜尋筆記"
             enterKeyHint="search"
           />

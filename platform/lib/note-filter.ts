@@ -483,7 +483,7 @@ export function normalizeIdeasParams(sp: Record<string, string | string[] | unde
   const known = new Set(["cat", "show", "archived", "sort", "q"]);
   const current = new URLSearchParams();
   for (const [k, val] of Object.entries(sp)) {
-    if (val === undefined || k === "note" || k === "new") continue;
+    if (val === undefined || ["note", "new", "capture", "text", "date"].includes(k)) continue; // capture… 是「記一筆」的連結，由面板讀完自己清掉
     for (const x of Array.isArray(val) ? val : [val]) current.append(k, x);
   }
   const currentHref = current.toString() ? `/ideas?${current}` : "/ideas";

@@ -20,9 +20,10 @@ export default async function AdminUsersPage() {
       <TopBar title="登入核准" back={{ href: "/me", label: "帳號" }} sub={<>等待核准 {pending.length} 人・已核准 {approved.length} 人</>} />
       <div className="content">
         <div className="section"><b>等待核准</b><span>{pending.length} 人</span></div>
-        {pending.length === 0 ? <Empty>沒有等待核准的人</Empty> : pending.map((u) => <ApproveCard key={u.id} u={u} />)}
+        {pending.length === 0 ? <Empty>沒有等待核准的人</Empty> : <section className="tile">{pending.map((u) => <ApproveCard key={u.id} u={u} />)}</section>}
 
         <div className="section"><b>已核准</b><span>{approved.length} 人</span></div>
+        <section className="tile">
         {approved.map((u) => (
           <div key={u.id} className="card">
             <UserLine u={u} />
@@ -39,11 +40,12 @@ export default async function AdminUsersPage() {
             ) : null}
           </div>
         ))}
+        </section>
 
         {revoked.length ? (
           <>
             <div className="section"><b>已停用</b><span>{revoked.length} 人</span></div>
-            {revoked.map((u) => <ApproveCard key={u.id} u={u} label="恢復並核准" />)}
+            <section className="tile">{revoked.map((u) => <ApproveCard key={u.id} u={u} label="恢復並核准" />)}</section>
           </>
         ) : null}
       </div>

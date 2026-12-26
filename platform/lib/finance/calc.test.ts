@@ -318,6 +318,10 @@ test("我的錢：跟成員分潤表同一位成員的數字一樣；以前年�
   const row = memberEarnings(rows, settlements, [led("柏文", 100, "2027-08-01")], "2027").find((m) => m.name === "柏文")!;
   assert.deepEqual([mine.earned, mine.received, mine.unpaid, mine.advance], [row.annualNet, 500, row.annualNet - 500, 200]);
   assert.deepEqual(mine.prior, [{ year: "2026", amount: 600 }]);
+  assert.equal(mine.owed, row.annualNet - 500 + 600);
+  // 跨年（支出先扣 20% 共同基金的部分，8 人均分）：1 月先有支出、還沒有收入，去年 12 月的份還沒領 → 大數字仍是去年那筆，今年的負數不拿來抵
+  const jan = myMoney([rows[0], tx({ amount: -800, date: "2027-01-02" })], [], [], years, "2027", "柏文")!;
+  assert.deepEqual([jan.earned, jan.unpaid, jan.owed, jan.prior], [-80, -80, 1000, [{ year: "2026", amount: 1000 }]]);
   assert.equal(mine.lastPayout, "2027-08-10");
   assert.deepEqual(myMoney(rows, settlements, [], years, "2026", "柏文")!.prior, []);
   assert.equal(myMoney(rows, settlements, [], years, "2027", "開發管理員"), null);

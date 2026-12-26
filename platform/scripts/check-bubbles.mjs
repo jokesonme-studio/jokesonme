@@ -8,6 +8,7 @@ const BASE = process.env.JK_BASE || "http://localhost:3200";
 if (!/^http:\/\/localhost(:|\/|$)/.test(BASE)) throw new Error("只能對本機跑");
 const WIDTHS = [360, 375, 390, 640, 780, 1000, 1100, 1280, 1440, 1800];
 const SHOW = "00000000-0000-4000-8000-0000000000b1";
+const AS = process.env.AS ?? "dev-admin"; // 「我的錢」只有八位成員看得到：AS=fake-2 再量一次
 const PAGES = ["/home", "/shows", `/shows/${SHOW}`, "/shows?new=1", "/calendar", "/calendar?new=1", "/ideas", "/ideas/venue-availability", "/todos", "/todos?t=00000000-0000-4000-8000-0000000000e1",
   "/finance", "/finance/shows", `/finance/shows/${SHOW}`, "/finance/log", "/finance/inbox", "/tickets", "/tickets?t=1", "/tools", "/deals", "/youtube-schedule", "/me", "/admin/users", "/admin/template"];
 /** 每頁應該有幾個尾巴，多了少了都算錯 */
@@ -61,7 +62,7 @@ let measured = 0;
 try {
   await Promise.all([1, 2, 3, 4].map(async () => {
     const page = await browser.newPage();
-    await page.goto(`${BASE}/api/dev/login?as=dev-admin&next=/me`);
+    await page.goto(`${BASE}/api/dev/login?as=${AS}&next=/me`);
     for (let path; (path = queue.shift()); ) {
       await page.resize(375, 812);
       page.errors.length = 0;
@@ -83,7 +84,7 @@ try {
     }
   }));
   const page = await browser.newPage();
-  await page.goto(`${BASE}/api/dev/login?as=dev-admin&next=/home`);
+  await page.goto(`${BASE}/api/dev/login?as=${AS}&next=/home`);
   await page.evaluate(`document.querySelector(".bubble-tail").style.left = "10px"`);
   const broken = (await inspect(page, "/home", 375)).bubbles.flatMap(bubbleProblems);
   if (!broken.includes("尾巴碰到圓角")) fail("自我檢查", 375, "把尾巴移進圓角卻沒有被抓到");

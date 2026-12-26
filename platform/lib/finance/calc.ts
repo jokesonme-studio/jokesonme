@@ -423,7 +423,7 @@ export function showSplit(txs: Tx[]): { member: string; amount: number }[] {
  * 「我的錢」（spec finance-overview「My money」）：某位成員這一年賺多少、領了多少、還有多少沒領，加上以前年度沒領的與代墊。
  * 全部取自 memberEarnings，所以一定跟「大家分多少」那張表同一位成員的數字一樣。不是八位成員就回 null。
  */
-export type MyMoney = { member: string; year: string; earned: number; received: number; unpaid: number; advance: number; prior: { year: string; amount: number }[]; lastPayout: string | null };
+export type MyMoney = { member: string; year: string; earned: number; received: number; unpaid: number; /** 這一年和以前年度還沒領的加總；某一年是負的不拿來抵別年 */ owed: number; advance: number; prior: { year: string; amount: number }[]; lastPayout: string | null };
 export function myMoney(allTxs: Tx[], allSettlements: Ledger[], allReimbursements: Ledger[], years: readonly string[], year: string, member: string | null): MyMoney | null {
   const of = (y: string) => memberEarnings(allTxs, allSettlements, allReimbursements, y).find((m) => m.name === member);
   const now = of(year);
@@ -432,5 +432,5 @@ export function myMoney(allTxs: Tx[], allSettlements: Ledger[], allReimbursement
     const amount = of(y)!.unsettledNet;
     return amount > 0 ? [{ year: y, amount }] : [];
   });
-  return { member: now.name, year, earned: now.annualNet, received: now.settled, unpaid: now.unsettledNet, advance: now.advanceUnsettled, prior, lastPayout: lastPayoutByMember(allSettlements)[now.name] ?? null };
+  return { member: now.name, year, earned: now.annualNet, received: now.settled, unpaid: now.unsettledNet, owed: Math.max(0, now.unsettledNet) + prior.reduce((n, p) => n + p.amount, 0), advance: now.advanceUnsettled, prior, lastPayout: lastPayoutByMember(allSettlements)[now.name] ?? null };
 }

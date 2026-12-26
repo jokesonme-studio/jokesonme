@@ -62,7 +62,7 @@ export default async function FinanceShowPage({ params, searchParams }: PageProp
       <div className="content">
         <div className="grid-stats kpi">
           <div className="card t-orange"><small>收入</small><span className="amount">{signedMoney(income)}</span></div>
-          <div className="card t-blue"><small>花掉</small><span className="amount">{signedMoney(expense)}</span></div>
+          <div className="card t-amber"><small>花掉</small><span className="amount">{signedMoney(expense)}</span></div>
           <div className="card wide t-indigo"><small>淨賺</small><span className="amount">{signedMoney(income + expense)}</span><em>{txs.length ? nextProcessingLabel({ kind: "booked" }, today) : ""}</em></div>
         </div>
         {pendingHere ? <Link className="notice" href="/finance/inbox">這場有 {pendingHere} 筆 Oen 明細待確認，{nextProcessingLabel({ kind: "oen_pending" }, today)} →</Link> : null}
@@ -93,7 +93,7 @@ export default async function FinanceShowPage({ params, searchParams }: PageProp
                 {split.map((s) => <tr key={s.member}><td>{s.member}{s.member === "傑哥" ? <small className="muted"> 年底一次領</small> : null}</td><td className={s.amount < 0 ? "neg" : ""}>{signedMoney(s.amount)}</td></tr>)}
               </tbody>
             </table>
-            <p className="fine">全員共同列先扣 20% 共同基金後 8 人均分；有排除成員的列由參與成員均分；共同基金支付的列不計。年度報表另以最大餘數法取整。</p>
+            <p className="fine">全員共同列先扣 20% 共同基金後 8 人均分；有排除成員的列由參與成員均分；共同基金支付的列不計。除不盡的零頭由系統分配。</p>
           </section>
         </div>
 

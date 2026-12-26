@@ -61,7 +61,7 @@ export default function AccountReconciliation({ split, pending, candidates }: { 
 
   return (
     <section id="account">
-      <div className="section"><h2>射程範圍帳戶</h2><span>到今天為止，不分年度</span></div>
+      <div className="section explain"><h2>射程範圍帳戶</h2><span>到今天為止，不分年度</span></div>
       <div className="acct-pools">
         {(["studio", "duo"] as const).map((pool) => (
           <div key={pool} className="acct-pool">

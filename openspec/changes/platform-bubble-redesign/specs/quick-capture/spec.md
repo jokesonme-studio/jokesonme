@@ -68,3 +68,12 @@ When saving fails the panel SHALL stay open, keep the text and selections, and s
 
 - **WHEN** a member taps save twice quickly
 - **THEN** exactly one item is stored
+
+### Requirement: Capture opens from a link
+
+`?capture=<note|todo|money|event>&text=<text>&date=<YYYY-MM-DD>` on any signed-in page SHALL open the panel with that kind, text and date filled in, SHALL store nothing until the member saves, and SHALL be removed from the address once the panel is open.
+
+#### Scenario: Link prepared by an agent
+
+- **WHEN** a member opens `/home?capture=money&text=明信片 324 元`
+- **THEN** the panel shows 收支 with that text and no transaction exists

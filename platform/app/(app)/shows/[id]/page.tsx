@@ -64,7 +64,7 @@ export default async function ShowPlanningPage({ params, searchParams }: PagePro
             <h1>{showTitle(show.name)}</h1>
             <p className="show-when">
               <span>{date ? formatMonthDay(date) : "日期未定"}{show.startTime ? ` ${show.startTime}` : ""}</span>
-              {show.venue ? <span>・{show.venue}</span> : null}
+              {show.venue ? <span><i className="dot">・</i>{show.venue}</span> : null}
               <ShowInfoButton show={show} />
             </p>
           </div>
