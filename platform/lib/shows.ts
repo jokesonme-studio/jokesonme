@@ -37,6 +37,7 @@ function toShow(r: Row): Show {
 
 /** 財務用：單一專案。 */
 export async function getShow(actor: Actor, id: string): Promise<Show | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null; // 網址打錯：當作找不到，不是系統錯誤
   const { data, error } = await db(actor).from("shows").select(COLUMNS).eq("id", id).maybeSingle<Row>();
   if (error) throw new Error(`get show: ${error.message}`);
   return data ? toShow(data) : null;
