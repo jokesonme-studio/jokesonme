@@ -97,6 +97,7 @@ button { cursor: pointer; }
 
 /* 分段切換：選到的那格是墨色 */
 .seg-tabs, .seg { display: flex; padding: 4px; background: var(--cream-2); border-radius: 99px; margin: 0 0 16px; }
+.topbar-actions .seg-tabs, .toolbar .seg-tabs { margin: 0; }
 .seg-tabs > a, .seg-tabs > button { flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; padding: 0 8px; border: 0; border-radius: 99px; background: none; font-size: var(--fs-small); font-weight: 700; color: var(--ink); white-space: nowrap; }
 .seg-tabs > .on { background: var(--ink); color: var(--white); }
 .seg-tabs .count { font-variant-numeric: tabular-nums; min-width: 22px; padding: 0 6px; border-radius: 99px; background: var(--blue); color: var(--white); text-align: center; }

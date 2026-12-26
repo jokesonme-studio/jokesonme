@@ -31,7 +31,7 @@ export default function MainNav({ role, name, member, count }: { role: Role; nam
       </Link>
     );
   };
-  const phone = sections.filter((s) => PHONE_SECTIONS.includes(s.key));
+  const phone = PHONE_SECTIONS.flatMap((k) => sections.filter((s) => s.key === k));
   const account = (className: string) => (
     <Link href="/me" className={`${className}${path === "/me" ? " on" : ""}`} aria-label={`${name}的帳號`} aria-current={path === "/me" ? "page" : undefined}>
       <Character member={member} /><span>{className === "nav-who" ? name : "帳號"}</span>

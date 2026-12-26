@@ -2,12 +2,12 @@
 
 ### Requirement: Page header economy
 
-Every main page SHALL start with its name as the `h1` and at most one primary action; the home page SHALL greet the member instead. Detail pages SHALL show a back link to their parent page. The header SHALL NOT repeat the platform name or show a logo. Pages that share a section SHALL place one segmented switch in the header, and every option SHALL be reachable at 375px. Instructional copy SHALL appear only in empty states. On phones the home header SHALL provide 行程, 工具 and the member's account.
+Every main page SHALL start with its name as the `h1` and at most one primary action; the home page SHALL greet the member instead. Detail pages SHALL show a back link to their parent page. The header SHALL NOT repeat the platform name or show a logo. Pages that share a section SHALL place one segmented switch in the header, and every option SHALL be reachable at 375px. Instructional copy SHALL appear only in empty states. On phones the home header SHALL provide 演出, 工具 and the member's account.
 
-#### Scenario: Reach the calendar from a phone
+#### Scenario: Reach the shows from a phone
 
 - **WHEN** a member opens the home page at 375px
-- **THEN** 行程, 工具 and their account are reachable in the header without scrolling
+- **THEN** 演出, 工具 and their account are reachable in the header without scrolling
 
 #### Scenario: Finance tabs on a phone
 
@@ -16,12 +16,12 @@ Every main page SHALL start with its name as the `h1` and at most one primary ac
 
 ### Requirement: Icon navigation
 
-Below 1000px the platform SHALL show a floating bottom bar with an icon and label for 首頁, 演出, 錢 and 筆記, and the 「記一筆」 button in the centre. At 1000px and above it SHALL show a left sidebar with 記一筆, 首頁, 演出, 錢, 行程, 筆記, 工具 and the member's account. The 首頁 item in the sidebar SHALL show the number of items waiting for the member when it is above 0. The current section SHALL be marked by colour and by `aria-current`. `finance_partner` SHALL see only 錢 and their account at every width.
+Below 1000px the platform SHALL show a floating bottom bar with an icon and label for 首頁, 行程, 錢 and 筆記, and the 「記一筆」 button in the centre. At 1000px and above it SHALL show a left sidebar with 記一筆, 首頁, 演出, 錢, 行程, 筆記, 工具 and the member's account. The 首頁 item in the sidebar SHALL show the number of items waiting for the member when it is above 0. The current section SHALL be marked by colour and by `aria-current`. `finance_partner` SHALL see only 錢 and their account at every width.
 
 #### Scenario: Phone navigation
 
 - **WHEN** a member views the app at 390px width
-- **THEN** the bar shows 首頁, 演出, 記一筆, 錢, 筆記 in that order
+- **THEN** the bar shows 首頁, 行程, 記一筆, 錢, 筆記 in that order
 
 #### Scenario: Desktop navigation
 

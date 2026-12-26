@@ -4,8 +4,8 @@ import type { Role } from "./auth/access.ts";
 export type SectionKey = "home" | "shows" | "calendar" | "notes" | "money" | "tools";
 export type Section = { key: SectionKey; label: string; href: string; paths: readonly string[] };
 
-/** 手機底部放得下的四個；行程與工具在首頁右上角。錢是大家最常看的，一定要在這裡（Jesse 2026-12-26）。 */
-export const PHONE_SECTIONS: readonly SectionKey[] = ["home", "shows", "money", "notes"];
+/** 手機底部放得下的四個，照這個順序；演出與工具在首頁右上角。錢是大家最常看的，一定要在這裡（Jesse 2026-12-26）。 */
+export const PHONE_SECTIONS: readonly SectionKey[] = ["home", "calendar", "money", "notes"];
 
 export const SECTIONS: readonly Section[] = [
   { key: "home", label: "首頁", href: "/home", paths: ["/home", "/todos"] },

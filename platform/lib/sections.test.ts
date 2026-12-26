@@ -18,8 +18,8 @@ test("三種角色看到的入口", () => {
   assert.deepEqual([canCapture("admin"), canCapture("member"), canCapture("finance_partner")], [true, true, false]);
 });
 
-test("手機底部依序是首頁、演出、錢、筆記", () => {
-  assert.deepEqual(sectionsFor("member").filter((s) => PHONE_SECTIONS.includes(s.key)).map((s) => s.label), ["首頁", "演出", "錢", "筆記"]);
+test("手機底部依序是首頁、行程、錢、筆記", () => {
+  assert.deepEqual(PHONE_SECTIONS.map((k) => sectionsFor("member").find((s) => s.key === k)?.label), ["首頁", "行程", "錢", "筆記"]);
 });
 
 test("頁首切換的每個選項都屬於同一區", () => {

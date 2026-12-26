@@ -18,7 +18,7 @@ import { nextUpload } from "@/lib/youtube-schedule";
 import Bubble from "@/components/bubble";
 import { Character, Face, Figure } from "@/components/character";
 import FinanceSchedule from "@/components/finance-schedule";
-import { IconCalendar, IconChevron, IconToolbox } from "@/components/icons";
+import { IconChevron, IconMic, IconToolbox } from "@/components/icons";
 import MyMoneyTile from "@/components/my-money";
 import TurnList from "@/components/turn-list";
 
@@ -64,7 +64,7 @@ export default async function HomePage() {
         <h1 className="page-title">嗨，<span className="greet-name">{displayName(me)}</span></h1>
         <span className="wavy desk-only">{formatMonthDay(today)}</span>
         <nav className="quick mobile-only" aria-label="其他入口">
-          <Link href="/calendar"><IconCalendar />行程</Link>
+          <Link href="/shows"><IconMic />演出</Link>
           <Link href="/tools"><IconToolbox />工具</Link>
           <Link href="/me" className="quick-me" aria-label={`${displayName(me)}的帳號`}><Character member={me.member_name} /></Link>
         </nav>
