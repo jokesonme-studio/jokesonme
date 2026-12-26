@@ -11,13 +11,14 @@ import {
   filterNotes, noteCategoryError, parseCategoryInput, noteFilterOptions, resolveShow, showNotFound, validateNoteText, type NoteFilter,
 } from "@/lib/note-filter";
 import { listPerformances } from "@/lib/shows";
+import { isReminderNote } from "@/lib/templates";
 import { listUsers, nameMap } from "@/lib/todos";
 
 export async function GET(request: Request): Promise<Response> {
   return withClaudeUser(request, async (u) => {
     const sp = new URL(request.url).searchParams;
     const actor = `user:${u.id}` as const;
-    const [ideas, shows, users, known] = await Promise.all([
+    const [all, shows, users, known] = await Promise.all([
       listIdeas(actor, { archived: sp.get("archived") === "1" }), listPerformances(actor), listUsers(actor), listNoteCategories(actor),
     ]);
     let filter: NoteFilter | null = null;
@@ -33,6 +34,7 @@ export async function GET(request: Request): Promise<Response> {
       if (!parsed) return fail(400, noteCategoryError(known));
       filter = parsed.filter;
     }
+    const ideas = filter?.kind === "show" ? all : all.filter((i) => !isReminderNote(i)); // 提醒筆記只在指定那場時列出
     const showsById = new Map(shows.map((s) => [s.id, s]));
     const names = nameMap(users);
     const name = (id: string | null) => (id ? (names.get(id) ?? "成員") : "成員");

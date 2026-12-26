@@ -42,6 +42,11 @@ export function reminderNoteId(showId: string): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
+/** 是不是還掛在原本那場的提醒筆記。每場內容都差不多，所以只在那場演出頁出現，不進筆記頁的清單。 */
+export function isReminderNote(note: { id: string; showId: string | null }): boolean {
+  return !!note.showId && note.id === reminderNoteId(note.showId);
+}
+
 /** 月號、有演出日、還沒演完才要提醒筆記。 */
 export function needsReminder(show: { type: string; performance_date: string | null }, today: string): boolean {
   return show.type === "monthly" && !!show.performance_date && show.performance_date >= today;

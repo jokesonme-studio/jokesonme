@@ -11,6 +11,7 @@ import AddButton from "@/components/add-button";
 import ShowFields from "@/components/show-fields";
 import TopBar from "@/components/top-bar";
 import { listIdeas } from "@/lib/ideas";
+import { isReminderNote } from "@/lib/templates";
 import { createShow } from "./actions";
 
 const ERRORS: Record<string, string> = {
@@ -31,7 +32,7 @@ export default async function ShowsPage({ searchParams }: PageProps<"/shows">) {
   const { upcoming, more } = pickableShows(shows, today);
   const stats = (id: string) => {
     const mine = todos.filter((t) => t.show?.id === id);
-    return { done: mine.filter((t) => t.doneAt).length, total: mine.length, notes: ideas.filter((i) => i.showId === id).length };
+    return { done: mine.filter((t) => t.doneAt).length, total: mine.length, notes: ideas.filter((i) => i.showId === id && !isReminderNote(i)).length };
   };
   const err = typeof sp.err === "string" ? ERRORS[sp.err] : undefined;
 

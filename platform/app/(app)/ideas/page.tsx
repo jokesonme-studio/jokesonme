@@ -11,7 +11,7 @@ import {
 import { listPerformances, pickableShows, seriesOf, toPickerData } from "@/lib/shows";
 import { listUsers, nameMap } from "@/lib/todos";
 import { todayInTaipei } from "@/lib/dates";
-import { reminderNoteId } from "@/lib/templates";
+import { isReminderNote } from "@/lib/templates";
 import { displayName } from "@/lib/auth/users";
 import AddButton from "@/components/add-button";
 import TopBar from "@/components/top-bar";
@@ -27,7 +27,7 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
   const me = await requirePage("ideas", "/ideas");
   const actor = `user:${me.id}` as const;
 
-  const [active, archived, shows, users, categories] = await Promise.all([
+  const [allActive, archived, shows, users, categories] = await Promise.all([
     listIdeas(actor, {}),
     listIdeas(actor, { archived: true }),
     listPerformances(actor),
@@ -35,6 +35,7 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
     listNoteCategories(actor),
   ]);
 
+  const active = allActive.filter((i) => !isReminderNote(i)); // 提醒筆記只在演出頁看；封存的仍列在「已封存」才救得回來
   const { filter, sort, q: initialQuery } = params;
   // ?cat= 是格式正確但不存在的自訂分類 → 導回全部筆記（保留其他參數）
   if (filter?.kind === "category" && !(NOTE_CATEGORIES as readonly string[]).includes(filter.category) && !categories.includes(filter.category)) {
@@ -63,7 +64,7 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
     return {
       id: i.id,
       text: i.text,
-      author: names.get(i.authorUserId ?? "") ?? (i.id === reminderNoteId(i.showId ?? "") ? "自動提醒" : "成員"),
+      author: names.get(i.authorUserId ?? "") ?? (isReminderNote(i) ? "自動提醒" : "成員"),
       member: members.get(i.authorUserId ?? "") ?? null,
       mine: i.authorUserId === me.id,
       createdAt: i.source?.sentAt ?? i.createdAt,

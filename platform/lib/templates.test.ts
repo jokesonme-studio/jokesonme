@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { needsReminder, reminderNoteId, reminderNoteText, type TemplateItem } from "./templates.ts";
+import { isReminderNote, needsReminder, reminderNoteId, reminderNoteText, type TemplateItem } from "./templates.ts";
+import { noteUrl } from "./claude/notes.ts";
 
 const item = (title: string, offsetDays: number, defaultAssignee: string | null, sortOrder: number): TemplateItem => ({ id: title, title, offsetDays, defaultAssignee, sortOrder });
 
@@ -25,4 +26,13 @@ test("只有還沒演完、有日期的月號要提醒筆記", () => {
   assert.equal(needsReminder({ type: "monthly", performance_date: null }, today), false);
   assert.equal(needsReminder({ type: "special", performance_date: "2026-11-21" }, today), false);
   assert.equal(needsReminder({ type: "other", performance_date: "2026-11-21" }, today), false);
+});
+
+test("提醒筆記認得出來；一般筆記、搬到別場或拿掉演出的都當一般筆記", () => {
+  const show = "00000000-0000-4000-8000-0000000000b1", id = reminderNoteId(show);
+  assert.equal(isReminderNote({ id, showId: show }), true);
+  assert.equal(isReminderNote({ id, showId: "00000000-0000-4000-8000-0000000000b3" }), false);
+  assert.equal(isReminderNote({ id, showId: null }), false);
+  assert.equal(isReminderNote({ id: show, showId: show }), false);
+  assert.equal(noteUrl("http://x", { id, showId: show, archivedAt: null }), `http://x/shows/${show}`);
 });

@@ -24,6 +24,8 @@ Shows of type `special` or `other` SHALL NOT receive a reminder note. Their fina
 
 Saving a show of type `monthly` whose performance date is today or later SHALL create one note attached to that show, titled 「演出提醒」, that lists every template item grouped by offset (「演出前 N 天」, 「演出當天」, 「演出後 N 天」) with the assignee name before the item. The system SHALL NOT create todos from the template. The note SHALL contain no calendar dates, SHALL have no author, and SHALL be shown as written by 「自動提醒」. Members SHALL be able to edit and archive it like any other note.
 
+While attached to its show and not archived, the reminder note SHALL appear only on that show's page: the notes page (list, search and counts), the note count on the show list, and Claude note listings without a show filter SHALL leave it out. An archived reminder note SHALL appear in the archived list.
+
 A show SHALL receive at most one reminder note ever: saving the show again, changing its performance date, or editing, archiving or moving the note SHALL NOT create another one.
 
 #### Scenario: Create monthly show
@@ -35,6 +37,11 @@ A show SHALL receive at most one reminder note ever: saving the show again, chan
 
 - **WHEN** the reminder note was edited and archived and the show is saved again
 - **THEN** no new reminder note is created and the archived note keeps its text
+
+#### Scenario: Notes page stays free of reminders
+
+- **WHEN** eleven upcoming shows each have a reminder note and a member opens the notes page
+- **THEN** none of the eleven notes is listed or counted, and each is visible on its own show page
 
 #### Scenario: Performed show
 
