@@ -393,3 +393,10 @@ test("場次標籤：日期＋短名，拿掉【假資料】與開頭的「看�
   assert.equal(showTagLabel("看我笑話", "2027-01-04"), "1/4 看我笑話");
   assert.equal(showTagLabel("現代問題維修中心 3", null), "現代問題維修中心 3");
 });
+
+test("網址 note=<id> 與 new=1：交代要打開什麼，不會被當成看不懂的參數導走", () => {
+  assert.deepEqual([normalizeIdeasParams({ note: "n1" }).open, normalizeIdeasParams({ note: "n1" }).redirectTo], ["n1", null]);
+  assert.deepEqual([normalizeIdeasParams({ new: "1", archived: undefined }).open, normalizeIdeasParams({ new: "1" }).redirectTo], ["new", null]);
+  assert.equal(normalizeIdeasParams({}).open, null);
+  assert.equal(normalizeIdeasParams({ foo: "1" }).redirectTo, "/ideas");
+});

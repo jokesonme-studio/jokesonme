@@ -118,6 +118,7 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
         composerShowId={composerShowId}
         composerCategory={composerCategory}
         me={displayName(me)}
+        open={params.open}
         meMember={me.member_name}
         meId={me.id}
       />

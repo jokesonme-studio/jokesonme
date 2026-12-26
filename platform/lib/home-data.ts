@@ -28,20 +28,23 @@ async function pendingByShow(actor: Actor, userId: string): Promise<TurnMoney[]>
 }
 
 /** 某個來源讀不到就跳過它，其他照常顯示。 */
-async function orEmpty<T>(what: string, p: Promise<T[]>): Promise<T[]> {
+async function orEmpty<T>(what: string, p: Promise<T[]>, failed: string[]): Promise<T[]> {
   try {
     return await p;
   } catch (err) {
     console.error(`[輪到你] ${what}讀取失敗`, err);
+    failed.push(what);
     return [];
   }
 }
 
-const sources = cache(async (id: string, role: Role) => {
+const sources = cache(async (id: string, role: Role, withMoney: boolean) => {
+  const failed: string[] = [];
   const [todos, tickets, money] = await Promise.all([
-    orEmpty("待辦", loadTodos(id)), orEmpty("開發票", listTickets(`user:${id}`)), orEmpty("Oen", pendingByShow(`user:${id}`, id)),
+    orEmpty("待辦", loadTodos(id), failed), orEmpty("開發票", listTickets(`user:${id}`), failed), withMoney ? orEmpty("Oen", pendingByShow(`user:${id}`, id), failed) : [],
   ]);
   return {
+    failed,
     money,
     todos: todos.filter((t) => !t.doneAt && t.assignees.includes(id)).map((t) => ({ id: t.id, title: t.title, dueDate: t.dueDate, createdAt: t.createdAt, showName: t.show?.name ?? null })),
     tickets: tickets.flatMap((t): TurnTicket[] => {
@@ -51,13 +54,16 @@ const sources = cache(async (id: string, role: Role) => {
   };
 });
 
-/** withPr：順便查開發中的票是不是已經合併（要問 GitHub，只有首頁和 agent 查詢用；導覽數字不需要）。 */
-export async function loadTurn(id: string, role: Role, { withPr = false } = {}): Promise<TurnItem[]> {
-  const s = await sources(id, role);
+/** withMoney：agent 的金鑰碰不到財務，查詢時連讀都不讀。failed：讀不到的來源，別讓 agent 把「讀不到」說成「沒事」。
+ *  withPr：順便查開發中的票是不是已經合併（要問 GitHub，只有首頁和 agent 查詢用；導覽數字不需要）。 */
+export async function loadTurnDetail(id: string, role: Role, { withPr = false, withMoney = true } = {}): Promise<{ items: TurnItem[]; failed: string[] }> {
+  const s = await sources(id, role, withMoney);
   let tickets = s.tickets;
   if (withPr && tickets.some((t) => t.state === "develop")) {
     const prs = await mergedPrs().catch(() => new Map());
     tickets = tickets.map((t) => { const pr = t.state === "develop" ? prs.get(t.number) : undefined; return pr ? { ...t, state: "merged" as const, pr: pr.number } : t; });
   }
-  return turnItems({ today: todayInTaipei(), todos: s.todos, tickets, money: s.money });
+  return { items: turnItems({ today: todayInTaipei(), todos: s.todos, tickets, money: s.money }), failed: s.failed };
 }
+
+export const loadTurn = async (id: string, role: Role, o: { withPr?: boolean } = {}): Promise<TurnItem[]> => (await loadTurnDetail(id, role, o)).items;

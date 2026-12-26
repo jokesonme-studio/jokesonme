@@ -101,3 +101,21 @@ export function assignableUsers(users: UserRow[]): UserRow[] {
     .filter((u) => u.status === "approved" && (u.role === "admin" || u.role === "member"))
     .sort((a, b) => displayName(a).localeCompare(displayName(b), "zh-Hant"));
 }
+
+/** 新增待辦：網頁、記一筆與 Claude 共用。寫入以 actor 為準，操作紀錄記得到是誰。 */
+export async function createTodo(actor: Actor, t: { title: string; dueDate: string | null; showId: string | null; assignees: string[]; createdBy: string }): Promise<string> {
+  const { data, error } = await db(actor).from("todos").insert({ title: t.title, due_date: t.dueDate, show_id: t.showId, source: "manual", created_by: t.createdBy }).select("id").single();
+  if (error || !data) throw new Error(`create todo: ${error?.message}`);
+  if (t.assignees.length) {
+    const { error: e } = await db(actor).from("todo_assignees").insert(t.assignees.map((u) => ({ todo_id: data.id, user_id: u })));
+    if (e) throw new Error(`assign todo: ${e.message}`);
+  }
+  return data.id;
+}
+
+/** 勾完成或取消完成；找不到（或已刪除）回 false。 */
+export async function setTodoDone(actor: Actor, id: string, done: boolean, by: string): Promise<boolean> {
+  const { data, error } = await db(actor).from("todos").update(done ? { done_at: new Date().toISOString(), done_by: by } : { done_at: null, done_by: null }).eq("id", id).is("deleted_at", null).select("id");
+  if (error) throw new Error(`todo done: ${error.message}`);
+  return (data ?? []).length > 0;
+}

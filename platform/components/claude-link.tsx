@@ -50,7 +50,7 @@ export default function ClaudeLink({ devices }: { devices: DeviceView[] }) {
   return (
     <section className="card cl">
       <h2 className="cl-title">連結 Claude</h2>
-      <p className="cl-hint">連結後，在任何資料夾跟 Claude 說「幫我開一張票」，Claude 會先跟你確認內容再開，票記在你名下；也可以說「11 月號有哪些筆記」「幫我記一則筆記」，新增前同樣會先跟你確認。每台電腦各連一次。</p>
+      <p className="cl-hint">連結後，在任何資料夾跟 Claude 說「幫我開一張票」，Claude 會先跟你確認內容再開，票記在你名下；也可以說「11 月號有哪些筆記」「幫我記一則筆記」，新增前同樣會先跟你確認。Claude 看不到帳，記帳和核准都由你自己按。每台電腦各連一次。</p>
       {error ? <div className="notice bad" role="alert">{error}</div> : null}
 
       <ol className="cl-steps">

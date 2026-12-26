@@ -61,3 +61,10 @@ export function dueUrgency(dueDate: string | null, today: string, done: boolean)
   const soonLimit = new Date(Date.parse(`${today}T00:00:00Z`) + 3 * 86400000).toISOString().slice(0, 10);
   return dueDate <= soonLimit ? "soon" : "later";
 }
+
+/** 真的存在的日期（YYYY-MM-DD）；2027-02-30 這種瀏覽器會自動進位的日期不算。 */
+export function isRealDate(v: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const t = Date.parse(`${v}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v;
+}

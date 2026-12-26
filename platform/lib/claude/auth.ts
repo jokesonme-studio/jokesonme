@@ -5,7 +5,7 @@
 // /api/claude/* 的身分驗證（change claude-ticket-tools；spec「Key scope and authentication」）。
 // 只認 Authorization: Bearer jk_cl_…，完全不讀 session cookie：瀏覽器登入狀態不能拿來呼叫，
 // 反過來其他頁面與 server action 也不認這把金鑰（它們只讀 cookie），所以金鑰碰不到財務。
-// 金鑰能碰的只有開發票與筆記（change notes-claude-tools-and-filter）。
+// 金鑰能碰的只有開發票、筆記、待辦、內部行程，以及演出和上片的日期（change platform-bubble-redesign）；金額一律不給，記帳只能給人填好表單的連結。
 import { checkAccess, type Area, type Role, type UserStatus } from "../auth/access.ts";
 import { hashSecret, isToken } from "./tokens.ts";
 
@@ -13,7 +13,7 @@ export const NOT_LINKED =
   "還沒連結或連結已被撤銷。請到看我笑話平台「我的」→「連結 Claude」按「產生連結碼」，再跟 Claude 說「連結看我笑話，代碼 jk_link_…」。";
 export const NO_ACCESS = "你沒有開發頁的權限";
 export const NO_NOTES_ACCESS = "你沒有筆記頁的權限";
-const AREA_DENIED: Partial<Record<Area, string>> = { tickets: NO_ACCESS, ideas: NO_NOTES_ACCESS };
+const AREA_DENIED: Partial<Record<Area, string>> = { tickets: NO_ACCESS, ideas: NO_NOTES_ACCESS, todos: "你沒有待辦頁的權限", planning: "你沒有行程頁的權限" };
 const TOUCH_INTERVAL_MS = 60 * 60 * 1000;
 
 export type ClaudeUser = { id: string; name: string; role: Role; status: UserStatus };

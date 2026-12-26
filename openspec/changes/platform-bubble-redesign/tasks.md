@@ -15,7 +15,7 @@
 - [ ] 2.2 每一頁都能開啟「記一筆」並預選類型，滿足 Quick capture entry point、Capture kind suggestion；驗證：`platform/lib/capture.test.ts` 涵蓋 spec 範例表、手動選擇不被覆蓋、金額零個、一個與多個，並確認在輸入框內按 N 不會開啟、筆記頁按 N 仍開新筆記。 [after: 2.1]
 - [ ] 2.3 依「記一筆重用既有寫入流程」存成筆記、待辦、行程，或開啟預填的收支表單，滿足 Capture saves through existing flows、Capture never loses text；驗證：在本機假資料環境各送一次並確認操作紀錄是本人，中斷伺服器時文字仍在，連按兩次只產生一筆。 [after: 2.2]
 - [ ] 2.4 首頁的「輪到你」把 Oen 待核准、開發票與待辦合成一張清單，滿足 My turn list；驗證：`platform/lib/home.test.ts` 涵蓋排序、6 筆上限、總數、某一來源讀取失敗與沒有項目，點核准只開待確認頁。 [after: 2.1]
-- [ ] 2.5 首頁顯示下一場、這七天、下一支片、這個月淨賺、大家手上與最新筆記，滿足 Home shows the next show first、Home week, team and latest note、Desktop two-column pages；驗證：這個月淨賺與財務頁同月數字相同，下一支片等於上片規劃的第一支未來影片。 [after: 2.4]
+- [ ] 2.5 首頁顯示下一場、這七天、下一支片、大家手上與最新筆記，滿足 Home shows the next show first、Home week, team and latest note、Desktop two-column pages；驗證：下一支片等於上片規劃的第一支未來影片。 [after: 2.4]
 - [ ] 2.6 新入口這一組在本機完成並提交，另備「舊入口在哪裡」對照文字；驗證：四個檢查退出碼 0，並以 `dev-finance` 確認只看得到「錢」和帳號。 [after: 2.3, 2.5]
 
 ## 3. 演出、行程與上片規劃
@@ -33,5 +33,7 @@
 - [ ] 4.2 筆記清單換成泡泡，編輯視窗只換外觀，自動儲存、草稿、返回鍵行為不變；驗證：既有筆記與自動儲存測試全部通過，375px 實際開啟、編輯、按返回回到原篩選。 [after: 3.6]
 - [ ] 4.3 工具箱、開發票、商演、個人頁與管理頁換成新版面，既有按鈕與權限不變；驗證：本機以三種角色各開一次，工具拖曳排序與開發票認領、交付仍可用。 [after: 3.6]
 - [ ] 4.4 登入、待核准與 LIFF 登入畫面換成新版面；驗證：未登入、待核准、登入失敗三種狀態在 375px 與 1440px 都看得到下一步。 [after: 3.6]
-- [ ] 4.5 依「一次交付而不是分四批上線」收尾：移除沒有使用的舊樣式與元件，以新規格取代 Visual direction selection，開一個 PR；驗證：四個檢查重跑，泡泡檢查在 10 種寬度通過，由沒看過製作過程的 agent 檢查 375px 與 1440px 截圖。 [after: 4.1, 4.2, 4.3, 4.4]
-- [ ] 4.6 Jesse 明說後合併，先套用 0024 再部署；驗證：正式庫既有演出筆數與名稱沒有變，部署後在已登入的 Chrome 開首頁、演出、筆記、錢，確認新樣式、財務數字沒有變、主控台沒有錯誤。 [after: 4.5]
+- [ ] 4.5 依「網頁與 agent 走同一套檢查」新增 agent 查詢與記錄端點，滿足 Key scope and authentication、Agent overview、Agent todo and event operations；驗證：`platform/lib/claude/ops.test.ts` 通過，在本機以測試金鑰各打一次，操作紀錄是金鑰主人，回應不含金額與待核准筆數。 [after: 4.1]
+- [ ] 4.6 首頁與「錢」最上面顯示登入者自己的錢，手機底部有「錢」，滿足 My money、Home shows my own money for the year、Quick add from finance overview、Idea library page、Keep-style note screen；驗證：`platform/lib/finance/calc.test.ts` 確認和成員分潤同一列相同，不是八位成員時不出現。 [after: 4.1]
+- [ ] 4.7 依「一次交付而不是分四批上線」收尾：移除沒有使用的舊樣式與元件，以新規格取代 Visual direction selection，開一個 PR；驗證：四個檢查重跑，泡泡檢查在 10 種寬度通過，由沒看過製作過程的 agent 檢查 375px 與 1440px 截圖。 [after: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6]
+- [ ] 4.8 Jesse 明說後合併，先套用 0024 再部署；驗證：正式庫既有演出筆數與名稱沒有變，部署後在已登入的 Chrome 開首頁、演出、筆記、錢，確認新樣式、財務數字沒有變、主控台沒有錯誤。 [after: 4.7]

@@ -4,8 +4,8 @@ import { displayName } from "@/lib/auth/users";
 import { KIND_LABEL, loadAgenda } from "@/lib/calendar/agenda";
 import { characterOf, moodOf } from "@/lib/characters";
 import { addDays, formatMonthDay, formatTaipeiDateTime, todayInTaipei } from "@/lib/dates";
-import { MEMBERS, monthlyTrend } from "@/lib/finance/calc";
-import { listTransactions } from "@/lib/finance/data";
+import { MEMBERS, myMoney, yearsOf, yearSummary } from "@/lib/finance/calc";
+import { listLedger, listTransactions } from "@/lib/finance/data";
 import { signedMoney } from "@/lib/finance/format";
 import { financeSchedule } from "@/lib/finance/schedule";
 import { loadShows, loadTodos, loadTurn } from "@/lib/home-data";
@@ -18,7 +18,8 @@ import { nextUpload } from "@/lib/youtube-schedule";
 import Bubble from "@/components/bubble";
 import { Character, Face, Figure } from "@/components/character";
 import FinanceSchedule from "@/components/finance-schedule";
-import { IconChevron, IconMoney, IconToolbox } from "@/components/icons";
+import { IconCalendar, IconChevron, IconToolbox } from "@/components/icons";
+import MyMoneyTile from "@/components/my-money";
 import TurnList from "@/components/turn-list";
 
 const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
@@ -27,15 +28,15 @@ const weekday = (iso: string) => WEEK[new Date(`${iso}T00:00:00Z`).getUTCDay()];
 /** 某一塊讀不到就不顯示那一塊，不讓整個首頁壞掉。 */
 const orNull = <T,>(what: string, p: Promise<T>): Promise<T | null> => p.catch((err) => { console.error(`[首頁] ${what}讀取失敗`, err); return null; });
 
-// 首頁（spec home-dashboard）：下一場 → 輪到你 → 大家手上；右邊是這七天、這個月淨賺、下一支片、最新筆記。
+// 首頁（spec home-dashboard）：下一場 → 我的錢 → 輪到你 → 大家手上；右邊是這七天、下一支片、最新筆記。
 export default async function HomePage() {
   const me = await requirePage("todos", "/home");
   const actor = `user:${me.id}` as const;
   const today = todayInTaipei();
   const end = addDays(today, 6);
-  const [shows, todos, turn, users, agenda, txs, ideas] = await Promise.all([
+  const [shows, todos, turn, users, agenda, ledger, ideas] = await Promise.all([
     loadShows(me.id), loadTodos(me.id), loadTurn(me.id, me.role!, { withPr: true }), listUsers(actor),
-    orNull("行程", loadAgenda(actor, today, end)), orNull("收支", listTransactions(actor)), orNull("筆記", listIdeas(actor, {})),
+    orNull("行程", loadAgenda(actor, today, end)), orNull("收支", Promise.all([listTransactions(actor), listLedger(actor, "settlements"), listLedger(actor, "advance_repayments")])), orNull("筆記", listIdeas(actor, {})),
   ]);
   const { next } = pickableShows(shows, today);
   const days = next ? daysBetween(today, next.performanceDate!) : 0;
@@ -47,7 +48,10 @@ export default async function HomePage() {
   });
   const week = agenda ? Array.from({ length: 7 }, (_, i) => { const d = addDays(today, i); return { d, items: agenda.days.get(d) ?? [] }; }) : null;
   const soon = week?.flatMap(({ d, items }) => items.map((i) => ({ ...i, d }))).slice(0, 3) ?? [];
-  const month = txs ? monthlyTrend(txs, today.slice(0, 4))[Number(today.slice(5, 7)) - 1] : null;
+  const year = today.slice(0, 4);
+  const [txs, settlements, repayments] = ledger ?? [[], [], []];
+  const mine = ledger ? myMoney(txs, settlements, repayments, yearsOf([...txs, ...settlements, ...repayments], year), year, me.member_name) : null;
+  const studio = ledger ? yearSummary(txs, year) : null;
   const film = nextUpload(today);
   const note = ideas?.length ? ideas.reduce((a, b) => (b.createdAt > a.createdAt ? b : a)) : null;
   const author = users.find((u) => u.id === note?.authorUserId);
@@ -57,10 +61,10 @@ export default async function HomePage() {
   return (
     <main className="page">
       <header className="topbar greet">
-        <h1 className="page-title">嗨，{displayName(me)}</h1>
+        <h1 className="page-title">嗨，<span className="greet-name">{displayName(me)}</span></h1>
         <span className="wavy desk-only">{formatMonthDay(today)}</span>
         <nav className="quick mobile-only" aria-label="其他入口">
-          <Link href="/finance"><IconMoney />錢</Link>
+          <Link href="/calendar"><IconCalendar />行程</Link>
           <Link href="/tools"><IconToolbox />工具</Link>
           <Link href="/me" className="quick-me" aria-label={`${displayName(me)}的帳號`}><Character member={me.member_name} /></Link>
         </nav>
@@ -82,6 +86,9 @@ export default async function HomePage() {
           ) : (
             <Link href="/shows" className="tile t-orange tile-link"><h2>還沒排下一場演出</h2><p>到「演出」補上日期，這裡就會開始倒數</p></Link>
           )}
+          {mine ? <MyMoneyTile mine={mine} link /> : studio ? (
+            <Link href="/finance" className="tile t-indigo tile-link tile-head flat"><div><h2>{year} 年大家淨賺</h2><p className="my-figure">{signedMoney(studio.netProfit)}</p></div><Face mood={studio.netProfit < 0 ? "worry" : "laugh"} /></Link>
+          ) : null}
           <TurnList items={turn} today={today} />
           <section className="tile">
             <h2>大家手上</h2>
@@ -107,18 +114,10 @@ export default async function HomePage() {
               </section>
             </div>
           ) : null}
-          <div className="duo">
-            {month ? (
-              <Link href="/finance" className="tile t-indigo tile-link">
-                <h3>這個月淨賺</h3><p className="amount tile-figure">{signedMoney(month.net)}</p><Face mood={month.net > 0 ? "laugh" : month.net < 0 ? "worry" : "sleep"} />
-              </Link>
-            ) : null}
-            <Link href="/youtube-schedule" className="tile tile-link">
-              <h3>下一支片</h3>
-              {film ? <p className="tile-text">{film.title}<b>{formatMonthDay(film.date)}</b></p> : <p className="tile-text">還沒排新的片</p>}
-              <Face mood={film ? "wow" : "sleep"} />
-            </Link>
-          </div>
+          <Link href="/youtube-schedule" className="tile tile-link tile-head flat">
+            <div><h3>下一支片</h3>{film ? <p className="tile-text">{film.title}<b>{formatMonthDay(film.date)}</b></p> : <p className="tile-text">還沒排新的片</p>}</div>
+            <Face mood={film ? "wow" : "sleep"} />
+          </Link>
           {note && card ? (
             <section className="tile">
               <div className="tile-head"><h2>最新筆記</h2><Link className="more" href="/ideas">筆記<IconChevron className="chev" /></Link></div>

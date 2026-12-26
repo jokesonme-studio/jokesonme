@@ -4,7 +4,7 @@ import Link from "next/link";
 import { requirePage } from "@/lib/auth/current";
 import { listLedger, listTransactions, type TxRow } from "@/lib/finance/data";
 import { listShows, pickableShows, seriesOf, toPickerData } from "@/lib/shows";
-import { commonFund, INCOME_CATEGORIES, MANUAL_EXPENSE_CATEGORIES, incomeComposition, inYear, lastPayoutByMember, memberEarnings, MEMBERS, monthlyTrend, priorYearsUnpaid, taxReserveSummary, yearsOf, yearSummary } from "@/lib/finance/calc";
+import { commonFund, INCOME_CATEGORIES, MANUAL_EXPENSE_CATEGORIES, incomeComposition, inYear, lastPayoutByMember, memberEarnings, MEMBERS, monthlyTrend, myMoney, priorYearsUnpaid, taxReserveSummary, yearsOf, yearSummary } from "@/lib/finance/calc";
 import { accountSplit, isPending, pendingCandidates, poolOf } from "@/lib/finance/account";
 import { membershipByMonth } from "@/lib/finance/members";
 import { countPendingLines, listMembershipLines } from "@/lib/finance/oen";
@@ -20,12 +20,13 @@ import LedgerButtons from "@/components/ledger-sheet";
 import { CompositionChart, MembershipChart, MonthlyChart } from "@/components/charts";
 import ShowPnlTable from "@/components/show-pnl-table";
 import FinanceQuickAdd from "@/components/finance-quick-add";
+import MyMoneyTile from "@/components/my-money";
 import Bubble from "@/components/bubble";
 import { Character, Face } from "@/components/character";
 import { IconChevron } from "@/components/icons";
 
 
-// 錢（spec finance-overview「Money page order」）：待核准 → 四個數字 → 每月收支與最近收支 → 分潤 → 演出 → 會員 → 射程範圍帳戶（最下面，只有管帳的人要看）。
+// 錢（spec finance-overview「Money page order」）：待核准 → 我的錢 → 四個數字 → 每月收支與最近收支 → 分潤 → 演出 → 會員 → 射程範圍帳戶（最下面，只有管帳的人要看）。
 export default async function FinanceOverview({ searchParams }: PageProps<"/finance">) {
   const sp = await searchParams;
   const me = await requirePage("finance", "/finance");
@@ -43,6 +44,7 @@ export default async function FinanceOverview({ searchParams }: PageProps<"/fina
   const tax = taxReserveSummary(allTxs, year);
   const members = memberEarnings(allTxs, settlements, repayments, year);
   const priorUnpaid = priorYearsUnpaid(allTxs, settlements, repayments, years, year);
+  const mine = myMoney(allTxs, settlements, repayments, years, year, me.member_name);
   const lastPayout = lastPayoutByMember(settlements);
   // 上次出款日：今年的只寫 M/D，其他年份帶上年份
   const payoutDate = (iso: string) => `${iso.startsWith(today.slice(0, 4)) ? "" : `${iso.slice(0, 4)}/`}${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
@@ -79,6 +81,7 @@ export default async function FinanceOverview({ searchParams }: PageProps<"/fina
             </div>
           </Bubble>
         ) : null}
+        {mine ? <MyMoneyTile mine={mine} /> : null}
         <div className="money-four">
           <div className="tile t-orange"><h3>收入</h3><p className="amount tile-figure">{signedMoney(sum.totalIncome)}</p><Face mood="laugh" /></div>
           <div className="tile t-amber"><h3>花掉</h3><p className="amount tile-figure">{signedMoney(sum.totalExpense)}</p><small>含退款，和稅務預留 {money(tax.reserved)}（3%，基礎 {money(tax.base)}）</small></div>

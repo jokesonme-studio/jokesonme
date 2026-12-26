@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  useCallback, useEffect, useLayoutEffect, useMemo, useOptimistic, useRef, useState, useSyncExternalStore, useTransition,
+  useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useOptimistic, useRef, useState, useSyncExternalStore, useTransition,
   type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
@@ -412,6 +412,8 @@ export default function NotesBoard(props: {
   categories: string[];
   me: string;
   meMember: string | null;
+  /** 網址指定一進來就打開的筆記 id，或 "new" */
+  open: string | null;
   meId: string;
 }) {
   const router = useRouter();
@@ -874,6 +876,23 @@ export default function NotesBoard(props: {
     });
   };
 
+  // 網址帶 note=<id> 或 new=1：打開一次就把它從網址拿掉，重新整理不會再跳出來
+  const openFromUrl = useEffectEvent((what: string) => {
+    if (what === "new") return openNew();
+    const n = props.notes.find((x) => x.id === what);
+    if (n) openDetail(n);
+    else showToast("找不到這則筆記，可能已經封存了");
+  });
+  useEffect(() => {
+    if (!props.open) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("note");
+    url.searchParams.delete("new");
+    window.history.replaceState(window.history.state, "", url);
+    const what = props.open;
+    const t = setTimeout(() => openFromUrl(what), 0);
+    return () => clearTimeout(t);
+  }, [props.open]);
   // 頁首的「寫一則」
   useAddButton(openNew);
   // 全域快捷鍵：N 新增、/ 聚焦搜尋（輸入框裡、輸入法組字中、有彈窗開著時不作用）

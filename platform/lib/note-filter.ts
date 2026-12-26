@@ -470,6 +470,8 @@ export function normalizeIdeasParams(sp: Record<string, string | string[] | unde
   filter: NoteFilter | null;
   sort: NoteSort;
   q: string;
+  /** note=<id> 直接打開那則、new=1 直接開新增；其他參數照舊 */
+  open: string | null;
   redirectTo: string | null;
 } {
   const v = one(sp.v);
@@ -481,13 +483,14 @@ export function normalizeIdeasParams(sp: Record<string, string | string[] | unde
   const known = new Set(["cat", "show", "archived", "sort", "q"]);
   const current = new URLSearchParams();
   for (const [k, val] of Object.entries(sp)) {
-    if (val === undefined) continue;
+    if (val === undefined || k === "note" || k === "new") continue;
     for (const x of Array.isArray(val) ? val : [val]) current.append(k, x);
   }
   const currentHref = current.toString() ? `/ideas?${current}` : "/ideas";
   const hasUnknown = [...current.keys()].some((k) => !known.has(k));
   const needs = hasUnknown || currentHref !== canonical;
-  return { archived, filter, sort, q, redirectTo: needs ? canonical : null };
+  const open = one(sp.note) || (one(sp.new) === "1" ? "new" : null);
+  return { archived, filter, sort, q, open, redirectTo: needs ? canonical : null };
 }
 
 /** 用 id 或完整名稱（去頭尾空白）找演出；找不到回 null。 */

@@ -12,14 +12,16 @@ import { oenVsBooks } from "@/lib/finance/inbox";
 import { hasTechFee, nextProcessingLabel } from "@/lib/finance/schedule";
 import { formatMonthDay, todayInTaipei } from "@/lib/dates";
 import { displayName } from "@/lib/auth/users";
+import AddButton from "@/components/add-button";
 import TopBar from "@/components/top-bar";
 import TxBoard from "@/components/tx-board";
 import ShowParticipants from "@/components/show-participants";
 
 
 // 演出財務詳細：類別明細、逐筆（可編輯）、每位成員分配預覽、Oen 票務摘要 vs 票房列
-export default async function FinanceShowPage({ params }: PageProps<"/finance/shows/[id]">) {
+export default async function FinanceShowPage({ params, searchParams }: PageProps<"/finance/shows/[id]">) {
   const { id } = await params;
+  const isNew = (await searchParams).new === "1";
   const me = await requirePage("finance", `/finance/shows/${id}`);
   const actor = `user:${me.id}` as const;
   const show = await getShow(actor, id);
@@ -50,7 +52,12 @@ export default async function FinanceShowPage({ params }: PageProps<"/finance/sh
             {perf && show.performanceDate && hasTechFee({ ...show, series }) && show.performanceDate >= today ? <span className="due soon">{nextProcessingLabel({ kind: "tech_fee", performanceDate: show.performanceDate }, today)}</span> : null}
           </>
         }
-        actions={perf ? <Link className="btn btn-ghost btn-sm" href={`/shows/${id}`}>企劃頁</Link> : undefined}
+        actions={
+          <>
+            {perf ? <Link className="btn btn-ghost btn-sm" href={`/shows/${id}`}>企劃頁</Link> : null}
+            <AddButton label="記一筆收支" href={`/finance/shows/${id}?new=1`} inPage />
+          </>
+        }
       />
       <div className="content">
         <div className="grid-stats kpi">
@@ -117,6 +124,7 @@ export default async function FinanceShowPage({ params }: PageProps<"/finance/sh
             expenseCategories={MANUAL_EXPENSE_CATEGORIES}
             me={displayName(me)}
             today={today}
+            initialNew={isNew}
           />
         </section>
       </div>

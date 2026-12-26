@@ -9,3 +9,8 @@ test("內部行程輸入驗證", () => {
   assert.deepEqual(validateEvent({ date: "10/12", title: "x" }), { error: "日期格式不正確" });
   assert.deepEqual(validateEvent({ date: "2026-10-12", time: "25:00", title: "x" }), { error: "時間格式要像 19:00" });
 });
+
+test("不存在的日期（2 月 30 日）要擋下來，閏年的 2/29 可以", () => {
+  assert.deepEqual(validateEvent({ date: "2027-02-30", title: "x" }), { error: "日期格式不正確" });
+  assert.ok(!("error" in validateEvent({ date: "2028-02-29", title: "x" })));
+});

@@ -13,6 +13,15 @@ The home page SHALL be labelled 「首頁」 and SHALL start with the next perfo
 - **WHEN** the next show has a date but no venue and no start time
 - **THEN** the block shows the date and the days remaining, with no empty placeholder
 
+### Requirement: Home shows my own money for the year
+
+Directly below the next show, the home page SHALL show the signed-in member's own money for the current year, as defined in `finance-overview` "My money", with a link to 錢. An account that is not one of the eight members SHALL see the studio's net income for the year instead. When finance data cannot be read the block SHALL be omitted and the rest of the page SHALL still be shown.
+
+#### Scenario: Member opens the home page
+
+- **WHEN** 柏文 opens the home page
+- **THEN** the amount 柏文 has not received yet this year is visible without opening another page, and it equals 柏文's 還沒付 figure on the money page
+
 ### Requirement: My turn list
 
 The home page SHALL show one list of everything waiting for the signed-in member: shows with Oen lines pending approval, dev tickets whose next step is theirs, and their open todos. Overdue todos SHALL come first, then approvals and tickets, then remaining todos by due date with undated last. Ticket rows SHALL follow the rules in `dev-tickets` "My turn list". At most 6 rows SHALL be shown, with the total count in the heading and a link to the full todo list. Todos SHALL be completable in place. Approvals and tickets SHALL link to the page where the step is performed and SHALL NOT be completed from the home page. When a source fails to load, the remaining sources SHALL still be shown.
@@ -34,7 +43,7 @@ The home page SHALL show one list of everything waiting for the signed-in member
 
 ### Requirement: Home week, team and latest note
 
-The home page SHALL also show the next seven days with performances, internal events and uploads; the next scheduled upload with its date and title; this month's net income, equal to the finance page's figure for the same month; the number of open todos for each of the eight members; the most recent note; and the existing finance schedule reminders when any apply. Selecting the next upload SHALL open the upload plan. Selecting a day SHALL open the calendar on that day.
+The home page SHALL also show the next seven days with performances, internal events and uploads; the next scheduled upload with its date and title; the number of open todos for each of the eight members; the most recent note; and the existing finance schedule reminders when any apply. Selecting the next upload SHALL open the upload plan. Selecting a day SHALL open the calendar on that day.
 
 #### Scenario: Open a day
 
