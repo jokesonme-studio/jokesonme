@@ -50,9 +50,9 @@ export default function MainNav({ role, name, member, count, pending }: { role: 
         ) : <>{sections.map((s) => link(s))}{account("tab-who")}</>}
       </nav>
       <nav className="side desk-only" aria-label="主要導覽">
-        {capture ? <CaptureButton className="side-capture"><Figure shape="jelly" tone="orange" mood="laugh" />記一筆<kbd aria-label="快速鍵 N">N</kbd></CaptureButton> : null}
         {sections.filter((s) => s.key !== "tools").map((s) => link(s, true))}
         <span className="side-gap" />
+        {capture ? <CaptureButton className="side-capture"><Figure shape="jelly" tone="orange" mood="laugh" />記一筆<kbd aria-label="快速鍵 N">N</kbd></CaptureButton> : null}
         {sections.filter((s) => s.key === "tools").map((s) => link(s))}
         {account("nav-who")}
       </nav>

@@ -6,7 +6,7 @@ Quick capture lets a member write something down first and decide what it is sec
 
 ### Requirement: Quick capture entry point
 
-The system SHALL offer 「記一筆」 on every signed-in page to `admin` and `member`: as the centre button of the phone navigation, and as the first item of the desktop sidebar. On desktop the `N` key SHALL open it unless focus is in an input, a text area, a select or an editable element, or a modifier key is held. On the notes page `N` SHALL keep opening the existing new-note window. `finance_partner` SHALL NOT see 「記一筆」.
+The system SHALL offer 「記一筆」 on every signed-in page to `admin` and `member`: as the centre button of the phone navigation, and in the lower part of the desktop sidebar, directly above 工具. On desktop the `N` key SHALL open it unless focus is in an input, a text area, a select or an editable element, or a modifier key is held. On the notes page `N` SHALL keep opening the existing new-note window. `finance_partner` SHALL NOT see 「記一筆」.
 
 #### Scenario: Shortcut while writing a note
 
