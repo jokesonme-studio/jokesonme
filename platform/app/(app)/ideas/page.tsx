@@ -11,6 +11,7 @@ import {
 import { listPerformances, pickableShows, seriesOf, toPickerData } from "@/lib/shows";
 import { listUsers, nameMap } from "@/lib/todos";
 import { todayInTaipei } from "@/lib/dates";
+import { reminderNoteId } from "@/lib/templates";
 import { displayName } from "@/lib/auth/users";
 import AddButton from "@/components/add-button";
 import TopBar from "@/components/top-bar";
@@ -62,7 +63,7 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
     return {
       id: i.id,
       text: i.text,
-      author: names.get(i.authorUserId ?? "") ?? "成員",
+      author: names.get(i.authorUserId ?? "") ?? (i.id === reminderNoteId(i.showId ?? "") ? "自動提醒" : "成員"),
       member: members.get(i.authorUserId ?? "") ?? null,
       mine: i.authorUserId === me.id,
       createdAt: i.source?.sentAt ?? i.createdAt,

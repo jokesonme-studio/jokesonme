@@ -216,7 +216,7 @@ section .card:last-child, .panel .card:last-child, .more-shows .card:last-child 
 
 /* 表單與底部面板 */
 .sheet-backdrop { position: fixed; inset: 0; background: var(--veil); z-index: 40; display: flex; align-items: flex-end; justify-content: center; }
-.sheet { background: var(--cream); width: 100%; max-width: 640px; border-radius: 34px 34px 0 0; padding: 26px 20px calc(24px + env(safe-area-inset-bottom)); max-height: 92dvh; overflow-y: auto; --inset: var(--white); --rule: var(--line); }
+.sheet { background: var(--cream); color: var(--ink); --dim: var(--ink-2); width: 100%; max-width: 640px; border-radius: 34px 34px 0 0; padding: 26px 20px calc(24px + env(safe-area-inset-bottom)); max-height: 92dvh; overflow-y: auto; --inset: var(--white); --rule: var(--line); }
 @media (min-width: 1000px) { .sheet-backdrop { align-items: center; } .sheet { border-radius: 40px; padding: 34px; } }
 .sheet h2 { font-size: var(--fs-heading); font-weight: 900; line-height: 1.35; margin: 0 0 16px; }
 .field { display: block; margin-bottom: 16px; }

@@ -1,6 +1,8 @@
-// 演出模板（spec: show-todo-templates）：月號建立時依模板產生有實際截止日的待辦；改演出日會平移未完成的模板待辦。
+// 演出提醒（spec: show-todo-templates）：月號建立時，把範本整理成一則掛在那場演出的筆記；不產生待辦。
+import { createHash } from "node:crypto";
 import { db, type Actor } from "./supabase.ts";
-import { addDays, todayInTaipei } from "./dates.ts";
+import { todayInTaipei } from "./dates.ts";
+import { validateNoteText } from "./note-filter.ts";
 
 export type TemplateItem = { id: string; title: string; offsetDays: number; defaultAssignee: string | null; sortOrder: number };
 
@@ -16,66 +18,49 @@ export async function listTemplateItems(actor: Actor, showType = "monthly"): Pro
   }));
 }
 
-/**
- * 已演出的場次不產生模板待辦（2026-11-03 Jesse）：編輯一場過去的月號（例如補類別、改名）時，
- * 不能冒出一整批截止日在過去的待辦。演出日 < 今天就整批不建。
- */
-export function templateTodosAllowed(performanceDate: string, today: string): boolean {
-  return performanceDate >= today;
+export const offsetLabel = (d: number) => (d < 0 ? `演出前 ${-d} 天` : d > 0 ? `演出後 ${d} 天` : "演出當天");
+
+export const REMINDER_TITLE = "演出提醒";
+
+/** 純函式：範本 → 一則筆記的內容。只寫「演出前幾天」不寫日期，改演出日也不會過時。範本是空的回 null。 */
+export function reminderNoteText(items: TemplateItem[]): string | null {
+  if (!items.length) return null;
+  const sorted = [...items].sort((a, b) => a.offsetDays - b.offsetDays || a.sortOrder - b.sortOrder);
+  const lines = [`# ${REMINDER_TITLE}`];
+  let last: number | null = null;
+  for (const i of sorted) {
+    if (i.offsetDays !== last) lines.push("", `**${offsetLabel(i.offsetDays)}**`);
+    last = i.offsetDays;
+    lines.push(`- ${i.defaultAssignee ? `${i.defaultAssignee}：` : ""}${i.title}`);
+  }
+  return lines.join("\n");
 }
 
-/** 純函式：模板 × 演出日 → 要建立的待辦（spec 範例：10/24 −21 → 10/3、−1 → 10/23、+7 → 10/31）。給 today 時，已演出的場次回傳空陣列。 */
-export function planTemplateTodos(items: TemplateItem[], performanceDate: string, memberToUser: Map<string, string>, today?: string) {
-  if (today && !templateTodosAllowed(performanceDate, today)) return [];
-  return items.map((i) => ({
-    title: i.title,
-    dueDate: addDays(performanceDate, i.offsetDays),
-    templateItemId: i.id,
-    assigneeUserId: i.defaultAssignee ? (memberToUser.get(i.defaultAssignee) ?? null) : null,
-  }));
+/** 每場演出固定的筆記 id：同一場不管存幾次、筆記被改過／封存／搬走，都不會再長出第二則（筆記不會被硬刪）。 */
+export function reminderNoteId(showId: string): string {
+  const h = createHash("sha256").update(`show-reminder:${showId}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-async function memberUserMap(actor: Actor): Promise<Map<string, string>> {
-  const { data, error } = await db(actor).from("users").select("id, member_name").eq("status", "approved").not("member_name", "is", null);
-  if (error) throw new Error(error.message);
-  return new Map((data ?? []).map((u: { id: string; member_name: string }) => [u.member_name, u.id]));
+/** 月號、有演出日、還沒演完才要提醒筆記。 */
+export function needsReminder(show: { type: string; performance_date: string | null }, today: string): boolean {
+  return show.type === "monthly" && !!show.performance_date && show.performance_date >= today;
 }
 
-/** 月號且有演出日、演出日還沒過、而且還沒有模板待辦時才產生（避免重複）。回傳產生的筆數。 */
-export async function ensureTemplateTodos(actor: Actor, showId: string, today: string = todayInTaipei()): Promise<number> {
+/** 需要時建立這場的提醒筆記；已經有過就什麼都不做。回傳有沒有新建。作者留空：不是誰寫的，也不會跑進個人首頁。 */
+export async function ensureReminderNote(actor: Actor, showId: string, today: string = todayInTaipei()): Promise<boolean> {
   const client = db(actor);
   const { data: show, error } = await client.from("shows").select("type, performance_date").eq("id", showId).single();
   if (error || !show) throw new Error(`read show: ${error?.message}`);
-  if (show.type !== "monthly" || !show.performance_date) return 0;
-  if (!templateTodosAllowed(show.performance_date, today)) return 0;
-  const { count } = await client.from("todos").select("id", { count: "exact", head: true }).eq("show_id", showId).eq("source", "template");
-  if ((count ?? 0) > 0) return 0;
-  const plan = planTemplateTodos(await listTemplateItems(actor, "monthly"), show.performance_date, await memberUserMap(actor), today);
-  if (!plan.length) return 0;
-  const { data: created, error: e1 } = await client
-    .from("todos")
-    .insert(plan.map((p) => ({ title: p.title, show_id: showId, due_date: p.dueDate, source: "template", template_item_id: p.templateItemId })))
-    .select("id, template_item_id");
-  if (e1 || !created) throw new Error(`create template todos: ${e1?.message}`);
-  const byItem = new Map(created.map((c: { id: string; template_item_id: string }) => [c.template_item_id, c.id]));
-  const assignees = plan.filter((p) => p.assigneeUserId).map((p) => ({ todo_id: byItem.get(p.templateItemId), user_id: p.assigneeUserId }));
-  if (assignees.length) {
-    const { error: e2 } = await client.from("todo_assignees").insert(assignees);
-    if (e2) throw new Error(`assign template todos: ${e2.message}`);
-  }
-  return plan.length;
-}
-
-/** 演出日改了：未完成的模板待辦一起平移同樣天數（已完成的不動）。 */
-export async function shiftTemplateTodos(actor: Actor, showId: string, fromDate: string, toDate: string): Promise<void> {
-  const delta = Math.round((Date.parse(`${toDate}T00:00:00Z`) - Date.parse(`${fromDate}T00:00:00Z`)) / 86400000);
-  if (!delta) return;
-  const client = db(actor);
-  const { data, error } = await client.from("todos").select("id, due_date").eq("show_id", showId).eq("source", "template").is("done_at", null).is("deleted_at", null);
-  if (error) throw new Error(error.message);
-  for (const t of (data ?? []) as { id: string; due_date: string | null }[]) {
-    if (!t.due_date) continue;
-    const { error: e } = await client.from("todos").update({ due_date: addDays(t.due_date, delta) }).eq("id", t.id);
-    if (e) throw new Error(e.message);
-  }
+  if (!needsReminder(show, today)) return false;
+  const text = reminderNoteText(await listTemplateItems(actor, "monthly"));
+  if (!text) return false;
+  const check = validateNoteText(text);
+  if (!check.ok) throw new Error(`reminder note: ${check.error}`);
+  const { data, error: e } = await client
+    .from("ideas")
+    .upsert({ id: reminderNoteId(showId), text: check.value, show_id: showId, author_user_id: null }, { onConflict: "id", ignoreDuplicates: true })
+    .select("id");
+  if (e) throw new Error(`create reminder note: ${e.message}`);
+  return !!data?.length;
 }

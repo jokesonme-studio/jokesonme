@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAction } from "@/lib/auth/current";
 import { db } from "@/lib/supabase";
-import { ensureTemplateTodos, shiftTemplateTodos } from "@/lib/templates";
+import { ensureReminderNote } from "@/lib/templates";
 import { isShowSeries } from "@/lib/shows";
 import { isStoredStage } from "@/lib/show-stage";
 import { todayInTaipei } from "@/lib/dates";
@@ -36,9 +36,10 @@ export async function createShow(fd: FormData) {
     .select("id")
     .single();
   if (error || !created) redirect(`/shows?new=1&err=${error?.code === "23505" ? "dup" : "save"}`);
-  await ensureTemplateTodos(`user:${me.id}`, created.id); // 月號 → 依模板產生固定待辦（已演出的場次不產生）
+  await ensureReminderNote(`user:${me.id}`, created.id); // 月號 → 建立一則演出提醒筆記（已演出的場次不建）
   revalidatePath("/shows");
   revalidatePath("/todos");
+  revalidatePath("/ideas");
   revalidatePath("/home");
   redirect("/shows");
 }
@@ -59,21 +60,19 @@ export async function updateShow(fd: FormData): Promise<{ ok: boolean; error?: s
   const details = placeAndTime(fd);
   if ("error" in details) return { ok: false, error: details.error };
   const actor = `user:${me.id}` as const;
-  const { data: before } = await db(actor).from("shows").select("performance_date").eq("id", id).single();
   const newDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
   const { error } = await db(actor).from("shows").update({ name, type, series: seriesRaw, performance_date: newDate, status, ...details }).eq("id", id).eq("kind", "performance");
   if (error) return { ok: false, error: error.code === "23505" ? "已經有同名的演出" : "儲存失敗，請再試一次" };
   try {
-    // 改演出日 → 未完成的模板待辦一起平移；變成月號且還沒有模板待辦 → 產生（已演出的場次不產生，避免冒出一批過期待辦）
-    if (before?.performance_date && newDate && before.performance_date !== newDate) await shiftTemplateTodos(actor, id, before.performance_date, newDate);
-    await ensureTemplateTodos(actor, id);
+    await ensureReminderNote(actor, id); // 還沒有提醒筆記的月號補上一則；已經有過就不動
   } catch (e) {
-    console.error("[shows] template todos failed", e);
-    return { ok: false, error: "演出資訊已儲存，但模板待辦沒有產生成功，請再存一次" };
+    console.error("[shows] reminder note failed", e);
+    return { ok: false, error: "演出資訊已儲存，但提醒筆記沒有建立成功，請再存一次" };
   }
   revalidatePath("/shows");
   revalidatePath(`/shows/${id}`);
   revalidatePath("/todos");
+  revalidatePath("/ideas");
   revalidatePath("/home");
   revalidatePath("/finance");
   revalidatePath(`/finance/shows/${id}`);

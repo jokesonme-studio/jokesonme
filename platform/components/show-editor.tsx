@@ -1,6 +1,7 @@
 "use client";
 // 演出頁的互動：編輯演出資訊（演出文件連結 2026-10-22 拿掉，spec show-planning-page REMOVED「Show document links」）。
 import { useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { updateShow } from "@/app/(app)/shows/actions";
 import { IconEdit } from "@/components/icons";
 import ShowFields, { type ShowFieldsValue } from "@/components/show-fields";
@@ -12,7 +13,8 @@ export function ShowInfoButton({ show }: { show: ShowFieldsValue & { id: string;
   return (
     <>
       <button className="icon-btn" type="button" onClick={() => setOpen(true)} aria-label="編輯演出資訊" title="編輯演出資訊"><IconEdit /></button>
-      {open ? (
+      {/* 掛到 body：按鈕在彩色泡泡裡，表單留在裡面會繼承泡泡的白字 */}
+      {open ? createPortal(
         <div className="sheet-backdrop" onClick={() => setOpen(false)}>
           <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="show-edit" onClick={(e) => e.stopPropagation()}>
             <h2 id="show-edit">編輯演出資訊</h2>
@@ -40,7 +42,8 @@ export function ShowInfoButton({ show }: { show: ShowFieldsValue & { id: string;
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </>
   );

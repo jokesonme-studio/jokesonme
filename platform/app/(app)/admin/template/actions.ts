@@ -1,5 +1,5 @@
 "use server";
-// 月號模板編輯（spec: Monthly show template：只有管理員可以改）。改模板不影響已建立的待辦。
+// 演出提醒範本編輯（spec: Monthly show template：只有管理員可以改）。改範本不影響已建立的提醒筆記。
 import { revalidatePath } from "next/cache";
 import { requireAction } from "@/lib/auth/current";
 import { db } from "@/lib/supabase";

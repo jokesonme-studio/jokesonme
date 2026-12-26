@@ -1,7 +1,7 @@
 // 一次性（2026-10-03，Jesse 確認）：依公開行事曆補演出日期、類型、歸檔；月號照模板產生待辦。
 // 只動下面列出的演出名稱；每一筆都寫入操作紀錄（actor = migration）。
 import { db } from "../lib/supabase.ts";
-import { ensureTemplateTodos } from "../lib/templates.ts";
+import { ensureReminderNote } from "../lib/templates.ts";
 
 type Plan = { name: string; type?: "monthly" | "special" | "other"; date?: string; status?: "active" | "archived"; kind?: "performance" | "ledger" };
 const PLAN: Plan[] = [
@@ -24,6 +24,6 @@ for (const p of PLAN) {
   if (p.kind) patch.kind = p.kind;
   const { data, error } = await client.from("shows").update(patch).eq("name", p.name).select("id");
   if (error || !data?.length) throw new Error(`更新失敗：${p.name} ${error?.message ?? "找不到"}`);
-  const created = p.type === "monthly" ? await ensureTemplateTodos("migration", data[0].id) : 0;
-  console.log(`✓ ${p.name}${created ? `（產生 ${created} 筆模板待辦）` : ""}`);
+  const created = p.type === "monthly" ? await ensureReminderNote("migration", data[0].id) : false;
+  console.log(`✓ ${p.name}${created ? `（建立提醒筆記）` : ""}`);
 }
