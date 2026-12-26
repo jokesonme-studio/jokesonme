@@ -11,7 +11,7 @@
 
 ## 2. 新入口、記一筆、首頁
 
-- [x] 2.1 導覽改成六個入口，商演、上片規劃、開發改由頁首切換，滿足 Six main sections、Icon navigation、Page header economy；驗證：單元測試涵蓋每個舊網址對應的入口與三種角色看到的項目，並在 390px 與 1280px 各開一次 `/tickets`、`/deals`、`/youtube-schedule`、`/todos`。 [after: 1.8]
+- [x] 2.1 導覽改成六個入口，商演、上片規劃、開發改由頁首切換，滿足 Seven main sections、Icon navigation、Page header economy；驗證：單元測試涵蓋每個舊網址對應的入口與三種角色看到的項目，並在 390px 與 1280px 各開一次 `/tickets`、`/deals`、`/youtube-schedule`、`/todos`。 [after: 1.8]
 - [x] 2.2 每一頁都能開啟「記一筆」並預選類型，滿足 Quick capture entry point、Capture kind suggestion；驗證：`platform/lib/capture.test.ts` 涵蓋 spec 範例表、手動選擇不被覆蓋、金額零個、一個與多個，並確認在輸入框內按 N 不會開啟、筆記頁按 N 仍開新筆記。 [after: 2.1]
 - [x] 2.3 依「記一筆重用既有寫入流程」存成筆記、待辦、行程，或開啟預填的收支表單，滿足 Capture saves through existing flows、Capture never loses text；驗證：在本機假資料環境各送一次並確認操作紀錄是本人，中斷伺服器時文字仍在，連按兩次只產生一筆。 [after: 2.2]
 - [x] 2.4 首頁的「輪到你」把開發票與待辦合成一張清單，滿足 My turn list；驗證：`platform/lib/home.test.ts` 涵蓋排序、6 筆上限、總數、某一來源讀取失敗與沒有項目，點開發票只開那張票。 [after: 2.1]

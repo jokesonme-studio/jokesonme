@@ -9,7 +9,7 @@ The system SHALL define the following colour tokens as CSS variables in `:root`,
 - Tints: `--orange-soft` `#FFD3BF`, `--blue-soft` `#C9D4FF`, `--blue-line` `#5B7BFF`, `--blue-fill` `#7B95FF`
 - Secondary text on colour: `--on-warm-2` `#3E2414` on orange and amber, `--on-cool-2` `#EEF1FF` on blue and indigo
 
-No other colour literal SHALL appear in platform styles or components, apart from content supplied by users. Text on orange and amber SHALL be `--ink`; text on blue and indigo SHALL be `--white`. Translucent overlays SHALL be derived from these tokens. Every `var(--*)` reference in styles and components SHALL resolve to a token defined in `:root`. Text SHALL reach a contrast ratio of at least 4.5 against its background; the only exemption is a date figure of 40px or larger set in orange on white. Orange SHALL NOT be used for any other text.
+No other colour literal SHALL appear in platform styles or components, apart from content supplied by users. Text on orange and amber SHALL be `--ink`; text on blue and indigo SHALL be `--white`. Translucent overlays SHALL be derived from these tokens. The overlay behind a dialog SHALL be a neutral tint of `--ink` that also desaturates the page behind it. Every `var(--*)` reference in styles and components SHALL resolve to a token defined in `:root`. Text SHALL reach a contrast ratio of at least 4.5 against its background; the only exemption is a date figure of 40px or larger set in orange on white. Orange SHALL NOT be used for any other text.
 
 #### Scenario: Unlisted colour is rejected
 

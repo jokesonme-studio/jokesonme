@@ -49,7 +49,7 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
   const base = { seg: seg === "closed" ? "closed" : undefined, mine: mine ? "1" : undefined };
   return (
     <main className="page">
-      <TopBar title="工具" section="tools" path="/tickets" actions={<AddButton label="開一張票" href={q({ ...base, new: "1" })} inPage />} />
+      <TopBar title="開發" section="tools" path="/tickets" actions={<AddButton label="開一張票" href={q({ ...base, new: "1" })} inPage />} />
       <div className="toolbar">
       <nav className="seg-tabs" aria-label="開發票狀態">
         <Link className={seg === "active" ? "on" : ""} href={q({ mine: base.mine })}>進行中 <span className="count">{active.length}</span></Link>

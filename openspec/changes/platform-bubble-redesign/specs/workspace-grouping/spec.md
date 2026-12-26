@@ -4,9 +4,9 @@ Workspace grouping keeps every function of the troupe platform reachable from si
 
 ## ADDED Requirements
 
-### Requirement: Six main sections
+### Requirement: Seven main sections
 
-The platform SHALL group its pages into six sections: 首頁 (`/home`, `/todos`), 演出 (`/shows`, `/deals`), 行程 (`/calendar`, `/youtube-schedule`), 筆記 (`/ideas`), 錢 (`/finance`), 工具 (`/tools`, `/tickets`). Pages that share a section SHALL be connected by one switch below the page title: 演出 and 商演, 月曆 and 上片規劃, 工具箱 and 開發. Every existing address SHALL keep working and SHALL mark its section as current.
+The platform SHALL group its pages into seven sections: 首頁 (`/home`, `/todos`), 演出 (`/shows`, `/deals`), 行程 (`/calendar`, `/youtube-schedule`), 筆記 (`/ideas`), 錢 (`/finance`), 開發 (`/tickets`), 工具 (`/tools`). Pages that share a section SHALL be connected by one switch below the page title: 演出 and 商演, 月曆 and 上片規劃. Below 1000px, where 開發 has no navigation item of its own, 工具箱 and 開發 SHALL also be connected by such a switch. Every existing address SHALL keep working and SHALL mark its section as current.
 
 #### Scenario: Old address
 
