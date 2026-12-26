@@ -1,4 +1,5 @@
 import { db, type Actor } from "./supabase.ts";
+import { isStoredStage, type StoredStage } from "./show-stage.ts";
 
 export type ShowType = "monthly" | "special" | "other";
 export type ShowKind = "performance" | "ledger";
@@ -8,6 +9,8 @@ export type Show = {
   id: string; name: string; type: ShowType; kind: ShowKind; series: ShowSeries | null; performanceDate: string | null; status: string;
   /** 財務：預設不分配的成員；null = 未設定（匯入時依既有票房列／名稱推測）。 */
   defaultExcludedMembers: string[] | null;
+  /** 0024：開演時間（HH:MM）、場地、籌備階段；沒填就是 null。 */
+  startTime: string | null; venue: string | null; stage: StoredStage | null;
 };
 
 export const SHOW_TYPE_LABEL: Record<ShowType, string> = { monthly: "月號", special: "專場", other: "其他" };
@@ -21,14 +24,20 @@ export function guessSeries(show: Pick<Show, "name" | "type">): ShowSeries {
 }
 export const seriesOf = (show: Pick<Show, "name" | "type" | "series">): ShowSeries => show.series ?? guessSeries(show);
 
+/** 卡片與標題用：系列另外寫，名稱就不再重複「看我笑話｜」「現代問題維修中心｜」。 */
+export const showTitle = (name: string): string => name.replace(/^(看我笑話|現代問題維修中心)｜\s*/, "").trim() || name;
+/** 小標籤用的短名：維修中心要留著系列，才不會和看我笑話的同月號混在一起。 */
+export const shortShowName = (name: string): string => (/^現代問題維修中心｜/.test(name) ? `維修中心 ${showTitle(name)}` : showTitle(name));
+
 // performance_date rule (2026-11-03, Jesse): a show with several sessions stores the
 // LATEST session date (e.g. 直球 5/23+5/30 → 05-30), because finance timing (settlements,
 // day-after tech fees) follows the last session. Exact start time lives in program_start_time.
-type Row = { id: string; name: string; type: ShowType; kind: ShowKind; series: ShowSeries | null; performance_date: string | null; status: string; default_excluded_members: string[] | null };
-const COLUMNS = "id, name, type, kind, series, performance_date, status, default_excluded_members";
+type Row = { id: string; name: string; type: ShowType; kind: ShowKind; series: ShowSeries | null; performance_date: string | null; status: string; default_excluded_members: string[] | null; start_time: string | null; venue: string | null; stage: string | null };
+const COLUMNS = "id, name, type, kind, series, performance_date, status, default_excluded_members, start_time, venue, stage";
 
 function toShow(r: Row): Show {
-  return { id: r.id, name: r.name, type: r.type, kind: r.kind, series: r.series ?? null, performanceDate: r.performance_date, status: r.status, defaultExcludedMembers: r.default_excluded_members ?? null };
+  return { id: r.id, name: r.name, type: r.type, kind: r.kind, series: r.series ?? null, performanceDate: r.performance_date, status: r.status, defaultExcludedMembers: r.default_excluded_members ?? null,
+    startTime: r.start_time?.slice(0, 5) ?? null, venue: r.venue ?? null, stage: isStoredStage(r.stage) ? r.stage : null };
 }
 
 /** 財務用：單一專案。 */

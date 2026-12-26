@@ -6,6 +6,17 @@ import { requireAction } from "@/lib/auth/current";
 import { db } from "@/lib/supabase";
 import { ensureTemplateTodos, shiftTemplateTodos } from "@/lib/templates";
 import { isShowSeries } from "@/lib/shows";
+import { isStoredStage } from "@/lib/show-stage";
+import { todayInTaipei } from "@/lib/dates";
+
+/** 開演時間與場地都可以不填；填了要合格式（資料庫也會擋）。 */
+function placeAndTime(fd: FormData): { start_time: string | null; venue: string | null } | { error: string } {
+  const time = String(fd.get("start_time") ?? "").trim().slice(0, 5);
+  const venue = String(fd.get("venue") ?? "").trim();
+  if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return { error: "開演時間格式要像 19:30" };
+  if ([...venue].length > 60) return { error: "場地最多 60 字" };
+  return { start_time: time || null, venue: venue || null };
+}
 
 export async function createShow(fd: FormData) {
   const me = await requireAction("planning");
@@ -17,9 +28,11 @@ export async function createShow(fd: FormData) {
   if (!["monthly", "special", "other"].includes(type)) throw new Error("invalid type");
   if (!isShowSeries(seriesRaw)) redirect("/shows?new=1&err=series");
   if (type === "monthly" && !/^\d{4}-\d{2}-\d{2}$/.test(date)) redirect("/shows?new=1&err=date");
+  const details = placeAndTime(fd);
+  if ("error" in details) redirect("/shows?new=1&err=details");
   const { data: created, error } = await db(`user:${me.id}`)
     .from("shows")
-    .insert({ name, type, series: seriesRaw, performance_date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null })
+    .insert({ name, type, series: seriesRaw, performance_date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null, ...details })
     .select("id")
     .single();
   if (error || !created) redirect(`/shows?new=1&err=${error?.code === "23505" ? "dup" : "save"}`);
@@ -30,7 +43,7 @@ export async function createShow(fd: FormData) {
   redirect("/shows");
 }
 
-/** 編輯演出（名稱、類型、類別、演出日期）；月號一定要有日期。多場次演出的日期填最晚一場（lib/shows.ts）。 */
+/** 編輯演出（名稱、類型、類別、演出日期、開演時間、場地）；月號一定要有日期。多場次演出的日期填最晚一場（lib/shows.ts）。 */
 export async function updateShow(fd: FormData): Promise<{ ok: boolean; error?: string }> {
   const me = await requireAction("planning");
   const id = String(fd.get("id") ?? "");
@@ -43,10 +56,12 @@ export async function updateShow(fd: FormData): Promise<{ ok: boolean; error?: s
   if (!["monthly", "special", "other"].includes(type)) return { ok: false, error: "類型不正確" };
   if (!isShowSeries(seriesRaw)) return { ok: false, error: "請選擇類別" };
   if (type === "monthly" && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: "月號一定要填演出日期" };
+  const details = placeAndTime(fd);
+  if ("error" in details) return { ok: false, error: details.error };
   const actor = `user:${me.id}` as const;
   const { data: before } = await db(actor).from("shows").select("performance_date").eq("id", id).single();
   const newDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
-  const { error } = await db(actor).from("shows").update({ name, type, series: seriesRaw, performance_date: newDate, status }).eq("id", id).eq("kind", "performance");
+  const { error } = await db(actor).from("shows").update({ name, type, series: seriesRaw, performance_date: newDate, status, ...details }).eq("id", id).eq("kind", "performance");
   if (error) return { ok: false, error: error.code === "23505" ? "已經有同名的演出" : "儲存失敗，請再試一次" };
   try {
     // 改演出日 → 未完成的模板待辦一起平移；變成月號且還沒有模板待辦 → 產生（已演出的場次不產生，避免冒出一批過期待辦）
@@ -62,5 +77,19 @@ export async function updateShow(fd: FormData): Promise<{ ok: boolean; error?: s
   revalidatePath("/home");
   revalidatePath("/finance");
   revalidatePath(`/finance/shows/${id}`);
+  return { ok: true };
+}
+
+/** 換籌備階段（spec show-planning-page「Monthly planning page」）：只能換演出前的三個；演出當天之後由日期決定，不能改。 */
+export async function setShowStage(id: string, stage: string): Promise<{ ok: boolean; error?: string }> {
+  const me = await requireAction("planning");
+  if (!isStoredStage(stage)) return { ok: false, error: "階段不正確" };
+  const { data, error } = await db(`user:${me.id}`).from("shows").update({ stage }).eq("id", id).eq("kind", "performance")
+    .or(`performance_date.is.null,performance_date.gt.${todayInTaipei()}`).select("id");
+  if (error) return { ok: false, error: "沒有存成功，請再試一次" };
+  if (!data?.length) return { ok: false, error: "演出當天之後，階段由日期決定" };
+  revalidatePath("/shows");
+  revalidatePath(`/shows/${id}`);
+  revalidatePath("/home");
   return { ok: true };
 }

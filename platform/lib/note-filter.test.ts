@@ -41,7 +41,7 @@ import {
 import type { Show } from "./shows.ts";
 
 const show = (id: string, name: string, o: Partial<Show> = {}): Show => ({
-  id, name, type: "monthly", kind: "performance", series: null, performanceDate: null, status: "active", defaultExcludedMembers: null, ...o,
+  id, name, type: "monthly", kind: "performance", series: null, performanceDate: null, status: "active", defaultExcludedMembers: null, startTime: null, venue: null, stage: null, ...o,
 });
 const NOV = show("s-nov", "第 2 季 11 月號", { series: "看我笑話", performanceDate: "2026-11-20" });
 const FIX = show("s-fix", "現代問題維修中心 3", { type: "other", performanceDate: "2026-12-05" }); // 沒設類別 → 依名稱推測
