@@ -34,7 +34,6 @@ export default async function InboxPage() {
   return (
     <main className="page">
       <FinanceHead
-        me={me}
         active="inbox"
         title="待確認"
         sub={`每月 ${OEN_LEDGER_DAY} 號 Oen 金流自動進明細；${nextProcessingLabel({ kind: "oen_pending" }, today)}`}

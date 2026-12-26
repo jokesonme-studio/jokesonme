@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import LoginShell from "@/components/login-art";
 
 type Liff = {
   init(o: { liffId: string }): Promise<void>;
@@ -54,16 +55,16 @@ export default function LiffLogin({ liffId, next }: { liffId: string; next: stri
   }, [liffId, next]);
 
   return (
-    <main className="center">
-      <div className="brand" style={{ marginBottom: 12 }}>看我笑話</div>
+    <LoginShell>
+      <h1 className="visually-hidden">登入看我笑話</h1>
       {error ? (
         <>
-          <div className="notice">{error}</div>
-          <a className="btn btn-primary btn-block" href={`/login?next=${encodeURIComponent(next)}`}>改用 LINE 登入</a>
+          <div className="notice" role="alert">{error}</div>
+          <a className="btn btn-primary" href={`/login?next=${encodeURIComponent(next)}`}>改用 LINE 登入</a>
         </>
       ) : (
-        <p className="page-sub">登入中…</p>
+        <p role="status">登入中…</p>
       )}
-    </main>
+    </LoginShell>
   );
 }

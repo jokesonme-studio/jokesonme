@@ -1,104 +1,135 @@
-import Empty from "@/components/empty";
 import Link from "next/link";
 import { requirePage } from "@/lib/auth/current";
-import { listShows, pickableShows, seriesOf } from "@/lib/shows";
-import { applyFilter, listTodos } from "@/lib/todos";
-import { countPendingLines } from "@/lib/finance/oen";
+import { displayName } from "@/lib/auth/users";
+import { KIND_LABEL, loadAgenda } from "@/lib/calendar/agenda";
+import { characterOf, moodOf } from "@/lib/characters";
+import { addDays, formatMonthDay, formatTaipeiDateTime, todayInTaipei } from "@/lib/dates";
+import { MEMBERS, monthlyTrend } from "@/lib/finance/calc";
+import { listTransactions } from "@/lib/finance/data";
+import { signedMoney } from "@/lib/finance/format";
 import { financeSchedule } from "@/lib/finance/schedule";
-import { dueUrgency, formatDueStatus, formatMonthDay, todayInTaipei } from "@/lib/dates";
-import { listTickets } from "@/lib/tickets/data";
-import { turnFor } from "@/lib/tickets/turn";
-import { ticketLabel } from "@/lib/tickets/flow";
-import { mergedPrs } from "@/lib/tickets/github";
-import TopBar from "@/components/top-bar";
-import NextShow from "@/components/next-show";
-import DateBadge from "@/components/date-badge";
+import { loadShows, loadTodos, loadTurn } from "@/lib/home-data";
+import { listIdeas } from "@/lib/ideas";
+import { parseNoteCard } from "@/lib/note-filter";
+import { showTitle } from "@/lib/show-name";
+import { daysBetween, pickableShows, seriesOf } from "@/lib/shows";
+import { listUsers } from "@/lib/todos";
+import { nextUpload } from "@/lib/youtube-schedule";
+import Bubble from "@/components/bubble";
+import { Character, Face, Figure } from "@/components/character";
 import FinanceSchedule from "@/components/finance-schedule";
-import { IconChevron } from "@/components/icons";
+import { IconChevron, IconMoney, IconToolbox } from "@/components/icons";
+import TurnList from "@/components/turn-list";
 
-// 首頁（2026-11-03 改版）：下一場（與之後幾場）、財務時程、待確認數、我的待辦摘要。待辦清單從這裡的「全部待辦」進。
-// 2026-11-22 加「輪到你的開發票」（spec dev-tickets「My turn list」）：沒有輪到自己的票就不顯示這一區。
+const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
+const weekday = (iso: string) => WEEK[new Date(`${iso}T00:00:00Z`).getUTCDay()];
+
+/** 某一塊讀不到就不顯示那一塊，不讓整個首頁壞掉。 */
+const orNull = <T,>(what: string, p: Promise<T>): Promise<T | null> => p.catch((err) => { console.error(`[首頁] ${what}讀取失敗`, err); return null; });
+
+// 首頁（spec home-dashboard）：下一場 → 輪到你 → 大家手上；右邊是這七天、這個月淨賺、下一支片、最新筆記。
 export default async function HomePage() {
   const me = await requirePage("todos", "/home");
   const actor = `user:${me.id}` as const;
-  const [shows, todos, pending, tickets] = await Promise.all([
-    listShows(actor), listTodos(actor), countPendingLines(actor).catch(() => 0), listTickets(actor).catch(() => []),
-  ]);
-  const myTurn = tickets.map((t) => ({ t, turn: turnFor(t, me) })).filter((x) => x.turn !== null).sort((a, b) => a.t.number - b.t.number);
-  const merged = myTurn.some((x) => x.turn === "develop") ? await mergedPrs() : new Map();
   const today = todayInTaipei();
-  const { next, upcoming } = pickableShows(shows, today);
-  const schedule = financeSchedule(today, shows.map((s) => ({ name: s.name, type: s.type, series: seriesOf(s), performanceDate: s.performanceDate, kind: s.kind })));
+  const end = addDays(today, 6);
+  const [shows, todos, turn, users, agenda, txs, ideas] = await Promise.all([
+    loadShows(me.id), loadTodos(me.id), loadTurn(me.id, me.role!, { withPr: true }), listUsers(actor),
+    orNull("行程", loadAgenda(actor, today, end)), orNull("收支", listTransactions(actor)), orNull("筆記", listIdeas(actor, {})),
+  ]);
+  const { next } = pickableShows(shows, today);
+  const days = next ? daysBetween(today, next.performanceDate!) : 0;
   const open = todos.filter((t) => !t.doneAt);
-  const mine = applyFilter(open, "mine", me.id).sort((a, b) => (a.dueDate ?? "9").localeCompare(b.dueDate ?? "9"));
-  const overdue = mine.filter((t) => t.dueDate && t.dueDate < today).length;
-  const openCount = (id: string) => open.filter((t) => t.show?.id === id).length;
+  const crew = MEMBERS.map((name) => {
+    const ids = new Set(users.filter((u) => u.member_name === name).map((u) => u.id));
+    const mine = open.filter((t) => t.assignees.some((a) => ids.has(a)));
+    return { name, count: mine.length, mood: moodOf({ overdue: mine.filter((t) => t.dueDate && t.dueDate < today).length, open: mine.length }) };
+  });
+  const week = agenda ? Array.from({ length: 7 }, (_, i) => { const d = addDays(today, i); return { d, items: agenda.days.get(d) ?? [] }; }) : null;
+  const soon = week?.flatMap(({ d, items }) => items.map((i) => ({ ...i, d }))).slice(0, 3) ?? [];
+  const month = txs ? monthlyTrend(txs, today.slice(0, 4))[Number(today.slice(5, 7)) - 1] : null;
+  const film = nextUpload(today);
+  const note = ideas?.length ? ideas.reduce((a, b) => (b.createdAt > a.createdAt ? b : a)) : null;
+  const author = users.find((u) => u.id === note?.authorUserId);
+  const card = note ? parseNoteCard(note.text) : null;
+  const schedule = financeSchedule(today, shows.map((s) => ({ name: s.name, type: s.type, series: seriesOf(s), performanceDate: s.performanceDate, kind: s.kind }))).filter((e) => e.days !== null);
 
   return (
     <main className="page">
-      <TopBar me={me} title="首頁" sub={formatMonthDay(today)} />
-      <div className="content">
-        {next ? (
-          <NextShow show={next} today={today} todos={todos} />
-        ) : (
-          <Link href="/shows" className="card link-row"><span className="row-main">還沒排下一場演出，到演出補日期</span><IconChevron className="chev" /></Link>
-        )}
-        {upcoming.length > 1 ? (
-          <section>
-            <div className="section"><h2>之後</h2><Link href="/shows">演出 <IconChevron className="chev" /></Link></div>
-            {upcoming.slice(1, 4).map((s) => (
-              <Link key={s.id} href={`/shows/${s.id}`} className="card show-row">
-                <DateBadge date={s.performanceDate} />
-                <span className="show-row-main">
-                  <span className="show-row-name">{s.name}</span>
-                  <span className="meta"><span>{formatMonthDay(s.performanceDate!)}</span><span>{seriesOf(s)}</span><span>待辦 {openCount(s.id)}</span></span>
-                </span>
-                <IconChevron className="chev" />
+      <header className="topbar greet">
+        <h1 className="page-title">嗨，{displayName(me)}</h1>
+        <span className="wavy desk-only">{formatMonthDay(today)}</span>
+        <nav className="quick mobile-only" aria-label="其他入口">
+          <Link href="/finance"><IconMoney />錢</Link>
+          <Link href="/tools"><IconToolbox />工具</Link>
+          <Link href="/me" className="quick-me" aria-label={`${displayName(me)}的帳號`}><Character member={me.member_name} /></Link>
+        </nav>
+      </header>
+      <div className="home-grid">
+        <div className="col">
+          {next ? (
+            <Bubble href={`/shows/${next.id}`} tail="r" className="hero">
+              <p>下一場是{seriesOf(next)}</p>
+              <div className="hero-mid">
+                <div>
+                  <h2 className="hero-title">{showTitle(next.name)}</h2>
+                  {days > 0 ? <p className="hero-count"><b>{days}</b>天後</p> : <p className="hero-count word"><b>就是今天</b></p>}
+                </div>
+                <Face mood={days < 14 ? "wow" : "happy"} />
+              </div>
+              <p className="hero-when">{formatMonthDay(next.performanceDate!)}{next.startTime ? ` ${next.startTime}` : ""}{next.venue ? <span>・{next.venue}</span> : null}</p>
+            </Bubble>
+          ) : (
+            <Link href="/shows" className="tile t-orange tile-link"><h2>還沒排下一場演出</h2><p>到「演出」補上日期，這裡就會開始倒數</p></Link>
+          )}
+          <TurnList items={turn} today={today} />
+          <section className="tile">
+            <h2>大家手上</h2>
+            <ul className="crew">
+              {crew.map((c) => <li key={c.name}><Character member={c.name} mood={c.mood} /><b>{c.name}</b><span className="dim">{c.count ? `${c.count} 件` : "沒事"}</span></li>)}
+            </ul>
+          </section>
+        </div>
+        <div className="col">
+          {week ? (
+            <div className="peek-box">
+              <div className="peek" aria-hidden="true"><Figure shape="jelly" tone="orange" mood="wow" /><Figure shape="egg" tone="blue" mood="sleep" /><Figure shape="dome" tone="orange" mood="laugh" /></div>
+              <section className="tile t-amber">
+                <div className="tile-head"><h2>這七天</h2><Link className="more" href="/calendar">行程<IconChevron className="chev" /></Link></div>
+                <div className="week">
+                  {week.map(({ d, items }) => (
+                    <Link key={d} href={`/calendar?m=${d.slice(0, 7)}&d=${d}`} className={d === today ? "now" : undefined} aria-label={`${formatMonthDay(d)}，${items.length ? items.map((i) => `${KIND_LABEL[i.kind]}：${i.title}`).join("、") : "沒有安排"}`}>
+                      {weekday(d)}<b>{Number(d.slice(8))}</b><span className="dots">{items.slice(0, 3).map((i, n) => <i key={n} className={`k-${i.kind}`} />)}</span>
+                    </Link>
+                  ))}
+                </div>
+                {soon.length ? <ul className="soon">{soon.map((i, n) => <li key={n}><b>{i.d === today ? "今天" : `週${weekday(i.d)}`}{i.time ? ` ${i.time}` : ""}</b><span>{i.kind === "video" ? `上片：${i.title}` : i.title}</span></li>)}</ul> : <p className="soon">這七天沒有安排</p>}
+              </section>
+            </div>
+          ) : null}
+          <div className="duo">
+            {month ? (
+              <Link href="/finance" className="tile t-indigo tile-link">
+                <h3>這個月淨賺</h3><p className="amount tile-figure">{signedMoney(month.net)}</p><Face mood={month.net > 0 ? "laugh" : month.net < 0 ? "worry" : "sleep"} />
               </Link>
-            ))}
-          </section>
-        ) : null}
-
-        <div className="section"><h2>財務時程</h2><Link href="/finance">財務 <IconChevron className="chev" /></Link></div>
-        <FinanceSchedule events={schedule} />
-        <Link className="card link-row" href="/finance/inbox">
-          <span className="row-main"><b>待確認 {pending} 筆</b><span className="meta">{pending ? "Oen 明細等待核准入帳" : "沒有待確認的 Oen 明細"}</span></span>
-          <IconChevron className="chev" />
-        </Link>
-
-        {myTurn.length ? (
-          <section>
-            <div className="section"><h2>輪到你的開發票</h2><Link href="/tickets?mine=1">開發 <IconChevron className="chev" /></Link></div>
-            {myTurn.map(({ t, turn }) => {
-              const pr = turn === "develop" ? merged.get(t.number) : undefined;
-              return (
-                <Link key={t.id} href={`/tickets?t=${t.number}`} className="card show-row">
-                  <span className="show-row-main">
-                    <span className="show-row-name"><span className="tk-no">{ticketLabel(t.number)}</span> {t.title}</span>
-                    <span className="meta">
-                      {turn === "review" ? <span className="due soon">等你驗收</span> : pr ? <span className="due soon">PR #{pr.number} 已合併，部署後按交付</span> : <span>你認領、開發中</span>}
-                    </span>
-                  </span>
-                  <IconChevron className="chev" />
-                </Link>
-              );
-            })}
-          </section>
-        ) : null}
-
-        <section>
-          <div className="section"><h2>我的待辦</h2><Link href="/todos?f=all">全部待辦 <IconChevron className="chev" /></Link></div>
-          {mine.length === 0 ? <Empty>你目前沒有待辦。</Empty> : mine.slice(0, 6).map((t) => (
-            <Link key={t.id} href={`/todos?t=${t.id}`} className="card show-row">
-              <span className="show-row-main">
-                <span className="show-row-name">{t.title}</span>
-                <span className="meta">{t.show ? <span>{t.show.name}</span> : null}{t.dueDate ? <span className={`due ${dueUrgency(t.dueDate, today, false)}`}>{formatDueStatus(t.dueDate, today, false)}</span> : null}</span>
-              </span>
-              <IconChevron className="chev" />
+            ) : null}
+            <Link href="/youtube-schedule" className="tile tile-link">
+              <h3>下一支片</h3>
+              {film ? <p className="tile-text">{film.title}<b>{formatMonthDay(film.date)}</b></p> : <p className="tile-text">還沒排新的片</p>}
+              <Face mood={film ? "wow" : "sleep"} />
             </Link>
-          ))}
-          {mine.length > 6 || overdue ? <Link className="toggle-done" href="/todos">{overdue ? `${overdue} 件已逾期・` : ""}看我的全部 {mine.length} 件</Link> : null}
-        </section>
+          </div>
+          {note && card ? (
+            <section className="tile">
+              <div className="tile-head"><h2>最新筆記</h2><Link className="more" href="/ideas">筆記<IconChevron className="chev" /></Link></div>
+              <Link href={`/ideas?note=${note.id}`} className="say">
+                <Figure {...characterOf(author?.member_name)} mood="wow" />
+                <span className="say-text"><b className="clamp-2">{card.title || card.body}</b><small>{displayName(author)}・{formatTaipeiDateTime(note.createdAt)}</small></span>
+              </Link>
+            </section>
+          ) : null}
+          {schedule.length ? <FinanceSchedule events={schedule} /> : null}
+        </div>
       </div>
     </main>
   );

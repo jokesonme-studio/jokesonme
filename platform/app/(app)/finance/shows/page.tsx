@@ -22,7 +22,7 @@ export default async function FinanceShowsPage({ searchParams }: PageProps<"/fin
 
   return (
     <main className="page">
-      <FinanceHead me={me} active="shows" title="演出收支" sub="點欄位名稱排序，點列看明細" pendingCount={pending} />
+      <FinanceHead active="shows" title="演出收支" sub="點欄位名稱排序，點列看明細" pendingCount={pending} />
       <div className="content">
         <div className="toolbar">
           <FinanceYearSelect years={years} value={year} basePath="/finance/shows" query={keep || undefined} />

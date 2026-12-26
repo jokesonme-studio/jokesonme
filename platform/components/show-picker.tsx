@@ -5,15 +5,18 @@
 import { useState } from "react";
 import { formatMonthDay } from "@/lib/dates";
 
+import { shortShowName } from "@/lib/show-name";
 import type { PickerData, PickerShow } from "@/lib/shows";
 export type { PickerData } from "@/lib/shows";
 
 const MAX_UPCOMING = 5;
 
 export default function ShowPicker({
-  data, value, onChange, allowNone = true, name,
+  data, value, onChange, allowNone = true, name, compact = false,
 }: {
   data: PickerData; value: string | null; onChange: (id: string | null) => void; allowNone?: boolean; name?: string;
+  /** 記一筆用：只寫短名，手機上排成一排左右滑 */
+  compact?: boolean;
 }) {
   const rest = data.upcoming.filter((s) => s.id !== data.next?.id).slice(0, MAX_UPCOMING);
   const inShort = new Set([data.next?.id, ...rest.map((s) => s.id)]);
@@ -27,16 +30,16 @@ export default function ShowPicker({
       aria-pressed={value === s.id}
       onClick={() => onChange(s.id)}
     >
-      {label ? <small>{label}</small> : null}
-      <span>{s.name}</span>
-      {s.performanceDate ? <em>{formatMonthDay(s.performanceDate)}</em> : null}
+      {label && !compact ? <small>{label}</small> : null}
+      <span>{compact ? shortShowName(s.name) : s.name}</span>
+      {s.performanceDate && !compact ? <em>{formatMonthDay(s.performanceDate)}</em> : null}
     </button>
   );
 
   return (
     <div className="show-picker">
       {name ? <input type="hidden" name={name} value={value ?? ""} /> : null}
-      <div className="pick-chips">
+      <div className={`pick-chips${compact ? " compact" : ""}`}>
         {data.next ? chip(data.next, "下一場") : null}
         {rest.map((s) => chip(s))}
         {allowNone ? (

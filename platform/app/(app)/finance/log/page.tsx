@@ -39,7 +39,7 @@ export default async function LogPage({ searchParams }: PageProps<"/finance/log"
 
   return (
     <main className="page">
-      <FinanceHead me={me} active="log" title="紀錄" sub="最近加入的收支，新的在上面。用來對帳：誰、哪天、加了哪一筆。" pendingCount={pending} />
+      <FinanceHead active="log" title="紀錄" sub="最近加入的收支，新的在上面。用來對帳：誰、哪天、加了哪一筆。" pendingCount={pending} />
       <div className="content">
         <div className="toolbar">
           <span className="toolbar-note">最近 {rows.length} 筆</span>

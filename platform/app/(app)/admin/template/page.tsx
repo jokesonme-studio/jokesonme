@@ -11,7 +11,7 @@ export default async function TemplatePage() {
   const items = await listTemplateItems(`user:${me.id}`, "monthly");
   return (
     <main className="page">
-      <TopBar me={me} title="月號模板" back={{ href: "/me", label: "帳號" }} />
+      <TopBar title="月號模板" back={{ href: "/me", label: "帳號" }} />
       <div className="content">
         <div className="notice">建立月號（有演出日）時會照這份清單產生待辦，截止日 = 演出日 ± 天數。改模板不影響已經建立的待辦。</div>
         {items.map((i) => (

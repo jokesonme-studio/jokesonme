@@ -89,7 +89,7 @@ export default function ShowPnlTable({ txs, shows, year, sort, dir, series, base
       <span className="pnl-main">
         <b>{r.name}</b>
         <small>{r.date ? <span>{dateText(r)}</span> : null}{seriesTag(r)}</small>
-        <small>收入 {signedNumber(r.income)}・成本 {signedNumber(r.expense)}</small>
+        <small>收入 {signedNumber(r.income)}・花掉 {signedNumber(r.expense)}</small>
       </span>
       <span className="pnl-net">{signedNumber(r.net)}</span>
     </Link>
@@ -106,7 +106,7 @@ export default function ShowPnlTable({ txs, shows, year, sort, dir, series, base
           <div className={`table-wrap desk-only${compact ? " flat" : ""}`}>
             <table className="table pnl">
               <thead>
-                <tr><th>{sortLink("date", "日期")}</th><th>{sortLink("name", "名稱")}</th><th>類別</th><th>{sortLink("income", "收入")}</th><th>{sortLink("expense", "成本")}</th><th>{sortLink("net", "淨利")}</th></tr>
+                <tr><th>{sortLink("date", "日期")}</th><th>{sortLink("name", "名稱")}</th><th>類別</th><th>{sortLink("income", "收入")}</th><th>{sortLink("expense", "花掉")}</th><th>{sortLink("net", "淨賺")}</th></tr>
               </thead>
               <tbody>
                 {body(perf)}
@@ -122,14 +122,14 @@ export default function ShowPnlTable({ txs, shows, year, sort, dir, series, base
             </table>
           </div>
           <div className={`pnl-list mobile-only${compact ? "" : " panel"}`}>
-            <div className="pnl-sort"><span>排序</span>{sortLink("date", "日期")}{sortLink("net", "淨利")}{sortLink("income", "收入")}{sortLink("expense", "成本")}{sortLink("name", "名稱")}</div>
+            <div className="pnl-sort"><span>排序</span>{sortLink("date", "日期")}{sortLink("net", "淨賺")}{sortLink("income", "收入")}{sortLink("expense", "花掉")}{sortLink("name", "名稱")}</div>
             {items(perf)}
             {ledger.length ? <div className="pnl-group">{GROUP_LABEL}</div> : null}
             {items(ledger)}
             <div className="pnl-item total">
               <span className="pnl-main">
                 <b>{totalLabel}</b>
-                <small>收入 {signedNumber(total.income)}・成本 {signedNumber(total.expense)}</small>
+                <small>收入 {signedNumber(total.income)}・花掉 {signedNumber(total.expense)}</small>
               </span>
               <span className="pnl-net">{signedNumber(total.net)}</span>
             </div>

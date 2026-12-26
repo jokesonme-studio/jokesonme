@@ -2,7 +2,7 @@
 // 顏色只用 design tokens（spec brand-design-system「Chart colour palette」）：收入橘、支出藍、淨利墨色線；分類各有固定顏色。
 // 每張圖都有圖例，下面再附數字表，不靠顏色辨識。
 import type { MonthRow } from "@/lib/finance/calc";
-import { signedNumber } from "@/lib/finance/format";
+import { money, signedNumber } from "@/lib/finance/format";
 import type { MembershipMonth } from "@/lib/finance/members";
 
 const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
@@ -33,9 +33,9 @@ export function MonthlyChart({ rows }: { rows: MonthRow[] }) {
       <div className="chart-legend" aria-hidden="true">
         <span><i style={{ background: "var(--orange)" }} />收入</span>
         <span><i style={{ background: "var(--blue)" }} />支出</span>
-        <span><i className="line" style={{ background: "var(--ink)" }} />淨利</span>
+        <span><i className="line" style={{ background: "var(--ink)" }} />淨賺</span>
       </div>
-      <div role="img" aria-label="每月收入、支出與淨利長條圖">
+      <div role="img" aria-label="每月收入、支出與淨賺長條圖">
         <div className="plot">
           {ticks.map((t) => <div key={t} className={`plot-line${t === 0 ? " zero" : ""}`} style={{ top: `${pct(t)}%` }}><span className="plot-tick">{short(t)}</span></div>)}
           <div className="plot-cols">
@@ -58,7 +58,7 @@ export function MonthlyChart({ rows }: { rows: MonthRow[] }) {
         <summary>看每月數字</summary>
         <div className="table-wrap flat">
         <table className="table mini">
-          <thead><tr><th>月</th><th>收入</th><th>支出</th><th>淨利</th></tr></thead>
+          <thead><tr><th>月</th><th>收入</th><th>支出</th><th>淨賺</th></tr></thead>
           <tbody>
             {rows.filter((r) => r.income || r.expense).map((r) => (
               <tr key={r.month}><td>{r.month} 月</td><td>{signedNumber(r.income)}</td><td className="neg">{signedNumber(-r.expense)}</td><td>{signedNumber(r.net)}</td></tr>
@@ -87,11 +87,11 @@ export function CompositionChart({ parts, total }: { parts: { name: string; amou
           <li key={p.name}>
             <i style={{ background: partColor(p.name) }} />
             <span>{p.name}</span>
-            <b>{fmt(p.amount)}</b>
+            <b>{money(p.amount)}</b>
             <small>{p.pct.toFixed(1)}%</small>
           </li>
         ))}
-        <li><i /><span>合計</span><b>{fmt(total)}</b><small /></li>
+        <li><i /><span>合計</span><b>{money(total)}</b><small /></li>
       </ul>
     </figure>
   );

@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { requirePage } from "@/lib/auth/current";
 import { applyFilter, assignableUsers, groupByShow, listTodos, listUsers, nameMap, type Filter } from "@/lib/todos";
-import { daysBetween, listPerformances, pickableShows, toPickerData } from "@/lib/shows";
-import { formatMonthDay, todayInTaipei } from "@/lib/dates";
+import { listPerformances, pickableShows, toPickerData } from "@/lib/shows";
+import { todayInTaipei } from "@/lib/dates";
 import { displayName } from "@/lib/auth/users";
 import TopBar from "@/components/top-bar";
-import { IconChevron } from "@/components/icons";
-import DateBadge from "@/components/date-badge";
+import AddButton from "@/components/add-button";
 import TodoBoard from "@/components/todo-board";
 
 function q(params: Record<string, string | undefined>): string {
@@ -16,7 +15,7 @@ function q(params: Record<string, string | undefined>): string {
   return s ? `/todos?${s}` : "/todos";
 }
 
-// 待辦（首頁）。頁頭：數字只在 chip 出現一次，下面一行「下一場」可點進演出頁（spec todo-board）。
+// 待辦：從首頁「輪到你」進來；數字只在切換上出現一次（spec todo-board）。
 export default async function TodosPage({ searchParams }: PageProps<"/todos">) {
   const sp = await searchParams;
   const filter: Filter = sp.f === "all" || sp.f === "unclaimed" ? sp.f : "mine";
@@ -35,39 +34,22 @@ export default async function TodosPage({ searchParams }: PageProps<"/todos">) {
     unclaimed: applyFilter(open, "unclaimed", me.id).length,
   };
   const doneParam = showDone ? "1" : undefined;
-  const next = pick.next;
 
   return (
     <main className="page">
-      <TopBar me={me} title="待辦" />
+      <TopBar title="待辦" back={{ href: "/home", label: "首頁" }} actions={<AddButton label="新增待辦" href={q({ f: filter === "mine" ? undefined : filter, new: "1" })} inPage />} />
       <nav className="seg-tabs" aria-label="篩選待辦">
         <Link className={filter === "mine" ? "on" : ""} href={q({ done: doneParam })}>我的 <span className="count">{counts.mine}</span></Link>
         <Link className={filter === "all" ? "on" : ""} href={q({ f: "all", done: doneParam })}>全部 <span className="count">{counts.all}</span></Link>
         <Link className={filter === "unclaimed" ? "on" : ""} href={q({ f: "unclaimed", done: doneParam })}>未認領 <span className="count">{counts.unclaimed}</span></Link>
       </nav>
-      {next ? (
-        <Link className="next-row" href={`/shows/${next.id}`}>
-          <DateBadge date={next.performanceDate} />
-          <span className="row-main">
-            <small>下一場・還有 {daysBetween(today, next.performanceDate!)} 天</small>
-            <b>{next.name}</b>
-            <span className="meta" style={{ marginTop: 0 }}>{formatMonthDay(next.performanceDate!)}</span>
-          </span>
-          <IconChevron className="chev" />
-        </Link>
-      ) : (
-        <Link className="next-row" href="/shows">
-          <span className="row-main"><small>還沒排下一場演出</small><b>到演出補日期</b></span>
-          <IconChevron className="chev" />
-        </Link>
-      )}
-
       <div className="content">
         {showDone ? <div className="notice">正在看已完成的待辦</div> : null}
         <TodoBoard
           key={`${filter}-${doneParam ?? ""}`}
           groups={groupByShow(applyFilter(todos, filter, me.id))}
           names={names}
+          members={Object.fromEntries(users.map((u) => [u.id, u.member_name]))}
           picker={toPickerData(pick)}
           assignable={assignableUsers(users).map((u) => ({ id: u.id, name: displayName(u) }))}
           meId={me.id}

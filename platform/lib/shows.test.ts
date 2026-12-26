@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { guessSeries, pickableShows, type Show, shortShowName, showTitle } from "./shows.ts";
+import { guessSeries, pickableShows, type Show } from "./shows.ts";
+import { shortShowName, showTitle } from "./show-name.ts";
 
 const s = (name: string, date: string | null, o: Partial<Show> = {}): Show => ({
   id: name, name, type: "other", kind: "performance", series: null, performanceDate: date, status: "active", defaultExcludedMembers: null, startTime: null, venue: null, stage: null, ...o,

@@ -1,11 +1,11 @@
 "use client";
-// 收支紀錄的互動層：點一筆打開編輯面板、右下角新增；刪除先在畫面上消失（樂觀更新）。
+// 收支紀錄的互動層：點一筆打開編輯面板、頁首新增；刪除先在畫面上消失（樂觀更新）。
+import { useAddButton } from "@/components/add-button";
 import Empty from "@/components/empty";
 import { flowClass, signedMoney } from "@/lib/finance/format";
 import { useOptimistic, useState, useTransition } from "react";
 import { deleteTransaction, saveTransaction, type ActionResult } from "@/app/(app)/finance/actions";
 import { formatMonthDay } from "@/lib/dates";
-import { IconPlus } from "@/components/icons";
 
 export type BoardTx = {
   id: string; category: string; notes: string; amount: number; advancedBy: string | null; excludedMembers: string[];
@@ -24,12 +24,14 @@ function allocationText(t: BoardTx, members: readonly string[]): string | null {
 
 export default function TxBoard(props: {
   showId: string; showName: string; txs: BoardTx[]; members: readonly string[];
-  incomeCategories: readonly string[]; expenseCategories: readonly string[]; me: string; today: string;
+  incomeCategories: readonly string[]; expenseCategories: readonly string[]; me: string; today: string; initialNew?: boolean;
 }) {
   const [txs, removeOptimistic] = useOptimistic(props.txs, (list: BoardTx[], id: string) => list.filter((t) => t.id !== id));
   const [, startTransition] = useTransition();
-  const [editing, setEditing] = useState<BoardTx | "new" | null>(null);
+  const [editing, setEditing] = useState<BoardTx | "new" | null>(props.initialNew ? "new" : null);
   const [error, setError] = useState<string | null>(null);
+
+  useAddButton(() => setEditing("new"));
 
   const run = (action: () => Promise<ActionResult>, optimistic?: () => void) => {
     setError(null);
@@ -76,8 +78,6 @@ export default function TxBoard(props: {
         </section>
       )}
 
-      <button className="fab" type="button" aria-label="新增收支" onClick={() => setEditing("new")}><IconPlus /></button>
-
       {editing ? (
         <TxSheet
           key={editing === "new" ? "new" : editing.id}
@@ -105,6 +105,8 @@ export function TxSheet(props: {
   tx?: BoardTx; showId: string; showName: string; members: readonly string[]; incomeCategories: readonly string[];
   expenseCategories: readonly string[]; me: string; today: string;
   onClose: () => void; onSave: (fd: FormData) => void; onDelete: (id: string) => void; onBack?: () => void;
+  /** 記一筆帶進來的備註與金額；存檔中與失敗訊息由呼叫端管，表單留著不關 */
+  initial?: { notes: string; amount: number | null }; busy?: boolean; error?: string | null; backLabel?: string;
 }) {
   const t = props.tx;
   const [kind, setKind] = useState<"income" | "expense">(t && t.amount > 0 ? "income" : "expense");
@@ -138,11 +140,11 @@ export function TxSheet(props: {
           </label>
           <label className="field">
             <span>金額（不用加正負號）</span>
-            <input className="input" name="amount" type="number" inputMode="decimal" min="1" step="any" required defaultValue={t ? Math.abs(t.amount) : ""} />
+            <input className="input" name="amount" type="number" inputMode="decimal" min="1" step="any" required defaultValue={t ? Math.abs(t.amount) : (props.initial?.amount ?? "")} />
           </label>
           <label className="field">
             <span>備註</span>
-            <input className="input" name="notes" defaultValue={t?.notes ?? ""} maxLength={200} />
+            <input className="input" name="notes" defaultValue={t?.notes ?? props.initial?.notes ?? ""} maxLength={200} />
           </label>
           <label className="field">
             <span>日期</span>
@@ -191,9 +193,10 @@ export function TxSheet(props: {
             <span>登記人</span>
             <input className="input" name="recorded_by" defaultValue={t?.recordedBy ?? props.me} maxLength={30} />
           </label>
+          {props.error ? <div className="notice" role="alert">{props.error}</div> : null}
           <div className="actions">
-            <button className="btn btn-primary" type="submit">{t ? "儲存" : "新增"}</button>
-            {props.onBack ? <button className="btn btn-ghost" type="button" onClick={props.onBack}>換一個專案</button> : null}
+            <button className="btn btn-primary" type="submit" disabled={props.busy}>{props.busy ? "存檔中…" : t ? "儲存" : "新增"}</button>
+            {props.onBack ? <button className="btn btn-ghost" type="button" onClick={props.onBack}>{props.backLabel ?? "換一個專案"}</button> : null}
             <button className="btn btn-ghost" type="button" onClick={props.onClose}>取消</button>
           </div>
         </form>

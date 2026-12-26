@@ -14,14 +14,12 @@ const ANCHORS = [
 ];
 
 export default async function DealsPage() {
-  const me = await requirePage("planning", "/deals");
+  await requirePage("planning", "/deals");
   return (
     <main className="page">
-      <TopBar me={me} title="商演合作" sub="報價原則與過往商演、業配報價紀錄（整理自 jokesonme Gmail，2026-11-28）" />
+      <TopBar title="演出" section="shows" path="/deals" />
       <div className="content">
-        <p className="notice">
-          金額依信件原文；找不到寫「信中未見」。
-        </p>
+        <p className="fine" style={{ marginTop: 0 }}>商演、業配的報價原則與過往報價，整理自 jokesonme Gmail（2026-11-28）。金額照信件原文，找不到就寫「信中未見」。</p>
 
         <nav className="deal-toc" aria-label="分區">
           {ANCHORS.map((a) => <a key={a.id} href={`#${a.id}`}>{a.title}</a>)}

@@ -41,7 +41,6 @@ export default async function FinanceShowPage({ params }: PageProps<"/finance/sh
   return (
     <main className="page">
       <TopBar
-        me={me}
         title={show.name}
         back={{ href: "/finance/shows", label: "演出收支" }}
         sub={
@@ -56,8 +55,8 @@ export default async function FinanceShowPage({ params }: PageProps<"/finance/sh
       <div className="content">
         <div className="grid-stats kpi">
           <div className="card t-orange"><small>收入</small><span className="amount">{signedMoney(income)}</span></div>
-          <div className="card t-blue"><small>成本</small><span className="amount">{signedMoney(expense)}</span></div>
-          <div className="card wide t-indigo"><small>淨利</small><span className="amount">{signedMoney(income + expense)}</span><em>{txs.length ? nextProcessingLabel({ kind: "booked" }, today) : ""}</em></div>
+          <div className="card t-blue"><small>花掉</small><span className="amount">{signedMoney(expense)}</span></div>
+          <div className="card wide t-indigo"><small>淨賺</small><span className="amount">{signedMoney(income + expense)}</span><em>{txs.length ? nextProcessingLabel({ kind: "booked" }, today) : ""}</em></div>
         </div>
         {pendingHere ? <Link className="notice" href="/finance/inbox">這場有 {pendingHere} 筆 Oen 明細待確認，{nextProcessingLabel({ kind: "oen_pending" }, today)} →</Link> : null}
         <ShowParticipants

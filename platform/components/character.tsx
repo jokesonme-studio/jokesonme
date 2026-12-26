@@ -1,20 +1,24 @@
 // 表情與角色（spec brand-design-system「Character and face components」）：內嵌 SVG，純裝飾，讀屏軟體略過；狀態一定另外用文字寫出來。
 // 哪位成員是哪個角色、什麼狀態是什麼表情，規則在 lib/characters.ts。
-import { characterOf, type Mood, type Shape } from "@/lib/characters";
+import { characterOf, type Mood, type Shape, type Tone } from "@/lib/characters";
 
 const EYES = {
   open: <><rect x="8" y="3" width="6" height="10" rx="3"/><rect x="26" y="3" width="6" height="10" rx="3"/></>,
   arc: <><path d="M6 11Q11 3 16 11M24 11Q29 3 34 11" className="ln"/></>,
   shut: <><path d="M6 6Q11 13 16 6M24 6Q29 13 34 6" className="ln"/></>,
   sad: <><rect x="8" y="4" width="6" height="9" rx="3" transform="rotate(24 11 8)"/><rect x="26" y="4" width="6" height="9" rx="3" transform="rotate(-24 29 8)"/></>,
+  smug: <><rect x="6" y="7" width="11" height="5" rx="2.5"/><rect x="26" y="3" width="6" height="10" rx="3"/></>,
+  slit: <path d="M14 0L8 14M32 0L26 14" className="ln thin"/>,
 };
 const MOUTHS = {
   smile: <path d="M14 19Q20 26 26 19" className="ln"/>,
   big: <path d="M11 18H29Q29 32 20 32T11 18Z"/>,
   o: <circle cx="20" cy="23" r="4.5" className="ln"/>,
   frown: <path d="M14 25Q20 18 26 24" className="ln"/>,
+  flat: <path d="M14 22L26 20" className="ln"/>,
+  curl: <path d="M10 19Q20 32 30 19" className="ln thin"/>,
 };
-const MOODS: Record<Mood, [keyof typeof EYES, keyof typeof MOUTHS]> = { happy: ["open", "smile"], laugh: ["arc", "big"], worry: ["sad", "frown"], sleep: ["shut", "o"] };
+const MOODS: Record<Mood, [keyof typeof EYES, keyof typeof MOUTHS]> = { happy: ["open", "smile"], laugh: ["arc", "big"], worry: ["sad", "frown"], sleep: ["shut", "o"], wow: ["open", "o"], smug: ["smug", "flat"], calm: ["slit", "curl"] };
 
 // 又又的波浪圓：半徑隨角度起伏九次
 const BURST = `${Array.from({ length: 91 }, (_, i) => {
@@ -35,7 +39,7 @@ const SHAPES: Record<Shape, [d: string, x: number, y: number, scale: number]> = 
   egg: ["M50 5C72 5 90 34 90 60 90 83 72 96 50 96S10 83 10 60C10 34 28 5 50 5Z", 28, 40, 1.1],
 };
 
-function FaceParts({ mood }: { mood: Mood }) {
+export function FaceParts({ mood }: { mood: Mood }) {
   const [eyes, mouth] = MOODS[mood];
   return <><g className="eyes">{EYES[eyes]}</g>{MOUTHS[mouth]}</>;
 }
@@ -44,8 +48,8 @@ export function Face({ mood = "happy" }: { mood?: Mood }) {
   return <svg className="face" viewBox="0 0 40 34" aria-hidden="true"><FaceParts mood={mood} /></svg>;
 }
 
-export function Character({ member, mood = "happy" }: { member: string | null | undefined; mood?: Mood }) {
-  const { shape, tone } = characterOf(member);
+/** 指定外形與顏色的角色：探頭的配角、記一筆按鈕、提示訊息用。 */
+export function Figure({ shape, tone, mood = "happy" }: { shape: Shape; tone: Tone; mood?: Mood }) {
   const [d, x, y, scale] = SHAPES[shape];
   return (
     <svg className={`char c-${tone}`} viewBox="0 0 100 100" aria-hidden="true">
@@ -53,4 +57,8 @@ export function Character({ member, mood = "happy" }: { member: string | null | 
       <g transform={`translate(${x} ${y}) scale(${scale})`}><FaceParts mood={mood} /></g>
     </svg>
   );
+}
+
+export function Character({ member, mood }: { member: string | null | undefined; mood?: Mood }) {
+  return <Figure {...characterOf(member)} mood={mood} />;
 }

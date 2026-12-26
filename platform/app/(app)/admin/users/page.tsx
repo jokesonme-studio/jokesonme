@@ -17,7 +17,7 @@ export default async function AdminUsersPage() {
 
   return (
     <main className="page">
-      <TopBar me={me} title="登入核准" back={{ href: "/me", label: "帳號" }} sub={<>等待核准 {pending.length} 人・已核准 {approved.length} 人</>} />
+      <TopBar title="登入核准" back={{ href: "/me", label: "帳號" }} sub={<>等待核准 {pending.length} 人・已核准 {approved.length} 人</>} />
       <div className="content">
         <div className="section"><b>等待核准</b><span>{pending.length} 人</span></div>
         {pending.length === 0 ? <Empty>沒有等待核准的人</Empty> : pending.map((u) => <ApproveCard key={u.id} u={u} />)}

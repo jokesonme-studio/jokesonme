@@ -17,6 +17,7 @@ insert into shows (id, name, type, series, kind, performance_date) values
  ('00000000-0000-4000-8000-0000000000b4', '示範秋季月號', 'monthly', '看我笑話', 'performance', current_date - 35),
  ('00000000-0000-4000-8000-0000000000b5', '示範校園場', 'other', '看我笑話', 'performance', null)
 on conflict (id) do nothing;
+update shows set start_time = '19:30', venue = '示範小劇場', stage = 'on_sale' where id = '00000000-0000-4000-8000-0000000000b1' and venue is null;
 insert into shows (id, name, kind) values ('00000000-0000-4000-8000-0000000000b9', '示範行政雜項', 'ledger') on conflict (id) do nothing;
 
 insert into transactions (id, show_id, category, notes, amount, advanced_by, excluded_members, date, recorded_by, sort_order)

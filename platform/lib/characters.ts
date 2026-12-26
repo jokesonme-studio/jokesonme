@@ -1,5 +1,6 @@
 // 表情與角色的對應規則（spec brand-design-system「Character and face components」）。畫圖在 components/character.tsx。
-export type Mood = "happy" | "laugh" | "worry" | "sleep";
+/** 前四種代表狀態；wow（快到了）、smug（還有幾件）、calm（登入頁）只是裝飾。 */
+export type Mood = "happy" | "laugh" | "worry" | "sleep" | "wow" | "smug" | "calm";
 export type Shape = "jelly" | "dome" | "cloud" | "pear" | "burst" | "bunny" | "tri" | "stick" | "egg";
 export type Tone = "orange" | "amber" | "blue" | "indigo";
 

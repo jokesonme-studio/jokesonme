@@ -1,13 +1,15 @@
 "use client";
 // 待辦清單的互動層：打勾、認領、刪除先在畫面上生效，伺服器在背景存（樂觀更新）；
 // 點待辦直接用已載入的資料打開面板，不再跟伺服器要一次。失敗時跳提示並以伺服器資料為準。
+import { useAddButton } from "@/components/add-button";
 import Empty from "@/components/empty";
 import { useOptimistic, useState, useTransition } from "react";
 import { claimTodo, createTodo, deleteTodo, toggleDone, updateTodo } from "@/app/(app)/todos/actions";
 import Link from "next/link";
 import { dueUrgency, formatDueStatus, formatMonthDay, formatTaipeiDateTime } from "@/lib/dates";
+import { Character, Face } from "@/components/character";
 import ShowPicker, { type PickerData } from "@/components/show-picker";
-import { IconCheck, IconChevron, IconPlus } from "@/components/icons";
+import { IconChevron } from "@/components/icons";
 
 export type BoardTodo = {
   id: string;
@@ -60,8 +62,8 @@ export default function TodoBoard(props: {
   initialNew: boolean;
   /** 從演出頁開的新增面板預選這場 */
   initialShowId?: string | null;
-  /** 演出頁有自己的＋選單，不顯示這裡的浮動按鈕 */
-  showFab?: boolean;
+  /** 使用者 id → 成員名稱，畫負責人的角色用 */
+  members?: Record<string, string | null>;
   /** 台北今天；用來決定哪一場是「最近的演出」而預設展開，也用來給截止日上色 */
   today: string;
 }) {
@@ -70,6 +72,7 @@ export default function TodoBoard(props: {
   const [selected, setSelected] = useState<string | "new" | null>(props.initialNew ? "new" : props.initialSelected);
   const [error, setError] = useState<string | null>(null);
   const name = (id: string) => props.names[id] ?? "成員";
+  useAddButton(() => setSelected("new"));
 
   function run(p: Patch, action: () => Promise<void>) {
     setError(null);
@@ -141,13 +144,13 @@ export default function TodoBoard(props: {
                       aria-label={done ? `把「${t.title}」改回未完成` : `完成「${t.title}」`}
                       onClick={() => run({ id: t.id, kind: "toggle", me: props.meId }, () => toggleDone(fd({ id: t.id, done: done ? "1" : "0" })))}
                     >
-                      <i>{done ? <IconCheck /> : null}</i>
+                      <i>{done ? <Face mood="laugh" /> : null}</i>
                     </button>
                     <button className="row-main" type="button" onClick={() => setSelected(t.id)} style={{ background: "none", border: 0, padding: 0, textAlign: "left", cursor: "pointer" }}>
                       <div className="title">{t.title}</div>
                       <div className="meta">
                         {t.dueDate ? <span className={`due ${dueUrgency(t.dueDate, today, done)}`}>{formatDueStatus(t.dueDate, today, done)}</span> : null}
-                        {t.assignees.length ? t.assignees.map((u) => <span key={u} className="tag">{name(u)}</span>) : <span className="tag free">未認領</span>}
+                        {t.assignees.length ? t.assignees.map((u) => <span key={u} className="who">{props.members ? <Character member={props.members[u]} mood={done ? "laugh" : t.dueDate && t.dueDate < today ? "worry" : "happy"} /> : null}{name(u)}</span>) : <span className="tag free">未認領</span>}
                         <span>{SOURCE_LABEL[t.source]}</span>
                         {done && t.doneBy ? <span>{name(t.doneBy)} 完成</span> : null}
                       </div>
@@ -159,8 +162,6 @@ export default function TodoBoard(props: {
           );
         })
       )}
-
-      {props.showFab !== false ? <button className="fab" type="button" aria-label="新增待辦" onClick={() => setSelected("new")}><IconPlus /></button> : null}
 
       {selected ? (
         <Sheet
