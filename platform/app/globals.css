@@ -147,7 +147,7 @@ section .card:last-child, .panel .card:last-child, .more-shows .card:last-child 
 .empty { display: grid; justify-items: center; gap: 10px; text-align: center; color: var(--dim); padding: 24px 8px; line-height: 1.7; }
 .empty h1 { color: var(--ink); }
 .empty .face { color: var(--ink); width: 54px; }
-.toggle-done { display: block; text-align: center; font-size: var(--fs-small); font-weight: 700; color: var(--ink); padding: 12px; text-decoration: underline; text-underline-offset: 4px; }
+.toggle-done { display: block; margin-bottom: var(--gap); text-align: center; font-size: var(--fs-small); font-weight: 700; color: var(--ink); padding: 12px; text-decoration: underline; text-underline-offset: 4px; }
 
 /* 浮動新增鈕 */
 .fab { position: fixed; right: max(16px, calc(50% - 380px + 16px)); bottom: calc(var(--nav-h) + 28px + env(safe-area-inset-bottom)); width: 60px; height: 60px; border-radius: 50%; background: var(--ink); color: var(--white); display: inline-grid; place-items: center; z-index: 20; border: 0; padding: 0; transition: transform .12s; }
@@ -164,7 +164,7 @@ section .card:last-child, .panel .card:last-child, .more-shows .card:last-child 
 
 @media (min-width: 1000px) {
   .page { max-width: 1400px; margin-left: var(--side-w); margin-right: auto; padding: 22px 36px 110px 40px; }
-  .nav { top: 0; bottom: 0; left: 0; right: auto; width: var(--side-w); max-width: none; margin: 0; padding: 30px 0 20px 20px; border-radius: 0; background: none; overflow-y: auto; scrollbar-width: none; }
+  .nav { top: 0; bottom: 0; left: 0; right: auto; width: var(--side-w); max-width: none; margin: 0; padding: 30px 0 100px 20px; border-radius: 0; background: none; overflow-y: auto; scrollbar-width: none; }
   .nav-inner { height: auto; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; padding-right: 16px; }
   .nav a { position: relative; flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 50px; padding: 0 18px; border-radius: 25px; font-size: var(--fs-body); color: var(--ink); }
   .nav a svg { width: 22px; height: 22px; }
@@ -172,8 +172,10 @@ section .card:last-child, .panel .card:last-child, .more-shows .card:last-child 
   .nav a.on, .nav a.on:hover { background: var(--orange); }
   .nav a.on svg { color: var(--ink); }
   /* 選到的那格像一句話，尾巴指向右邊的內容 */
-  .nav a.on::after { content: ""; position: absolute; left: calc(100% - 16px); top: 50%; width: 34px; height: 24px; background: var(--orange); clip-path: path("M0 0C10 3 14 8 33 10C35 11 35 13 33 14C14 16 10 21 0 24Z"); transform: translateY(-50%); }
-  .fab { right: 32px; bottom: 32px; }
+  .nav a.on::after { content: ""; position: absolute; left: calc(100% - 16px); top: 50%; width: 36px; height: 24px; background: var(--orange); clip-path: path("M0 0C10 3 14 8 33 10C35 11 35 13 33 14C14 16 10 21 0 24Z"); transform: translateY(-50%); }
+  /* 電腦上新增鈕放在左邊選單底部，寫出要新增什麼；放右下角會一直蓋住金額和箭頭 */
+  .fab { left: 20px; right: auto; bottom: 26px; width: calc(var(--side-w) - 36px); height: 56px; border-radius: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; z-index: 31; font-weight: 900; }
+  .fab::after { content: attr(aria-label); white-space: nowrap; }
   .seg-tabs { max-width: 620px; }
   .seg-tabs > a, .seg-tabs > button { font-size: var(--fs-body); }
 }
@@ -243,7 +245,7 @@ section .card:last-child, .panel .card:last-child, .more-shows .card:last-child 
 .vc-cell { min-width: 0; min-height: 118px; display: flex; flex-direction: column; gap: 3px; padding: 6px 6px 8px; border-top: 2px solid var(--cream); border-left: 2px solid var(--cream); }
 .vc-cell:nth-child(7n+1) { border-left: 0; }
 .vc-cell.we { background: color-mix(in srgb, var(--cream) 45%, var(--white)); }
-.vc-cell.out { background: var(--cream); }
+.vc-cell.out .vc-num { color: var(--dim); font-weight: 500; }
 .vc-cell.out > :not(.vc-num) { display: none; }
 .vc-cell.rec { background: var(--orange-soft); }
 .vc-num { text-align: center; font-size: var(--fs-small); font-weight: 700; line-height: 22px; font-variant-numeric: tabular-nums; }
@@ -284,6 +286,20 @@ section .card:last-child, .panel .card:last-child, .more-shows .card:last-child 
 .vc-table td.m { color: var(--dim); }
 .vc-table td.d { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .vc-table .bad { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.vc-swipe { padding: 0 var(--pad) 10px; font-size: var(--fs-small); color: var(--dim); }
+/* 手機：每個月兩行，日期＋狀態在上、時段＋距離在下，不用左右滑就看得完 */
+@media (max-width: 599.98px) {
+  .vc-table table { min-width: 0; display: block; }
+  .vc-table thead, .vc-table td.m { display: none; }
+  .vc-table tbody { display: block; }
+  .vc-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px 8px; border-bottom: 2px solid var(--cream); }
+  .vc-table tbody tr[aria-current="true"] { background: var(--cream); }
+  .vc-table tbody tr td { padding: 0; border: 0; }
+  .vc-table td.d { grid-area: 1 / 1; }
+  .vc-table td.d + td { grid-area: 2 / 1; font-size: var(--fs-small); }
+  .vc-table td.d + td + td { grid-area: 2 / 2; text-align: right; font-size: var(--fs-small); }
+  .vc-table td:last-child { grid-area: 1 / 2; text-align: right; }
+}
 .vc-hint { margin-top: 8px; font-size: var(--fs-small); color: var(--dim); }
 .venue-notes ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
 .venue-source { margin-top: 12px; font-size: var(--fs-small); color: var(--dim); }
@@ -397,7 +413,7 @@ section .card:last-child, .panel .card:last-child, .more-shows .card:last-child 
 .grid-stats.kpi .card.wide .amount { font-size: var(--fs-kpi-main); }
 @media (min-width: 1000px) { .grid-stats.kpi .card, .grid-stats.kpi .card.wide { grid-column: span 2; } .grid-stats.kpi .card.half { grid-column: span 3; } }
 
-.table-wrap { overflow-x: auto; padding: 8px; }
+.table-wrap { overflow-x: auto; padding: 14px calc(var(--pad) - 12px); }
 .table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .table th, .table td { padding: 12px; text-align: right; white-space: nowrap; border-bottom: 2px solid var(--cream); }
 .table th:first-child, .table td:first-child { text-align: left; position: sticky; left: 0; background: var(--white); }
@@ -465,7 +481,7 @@ section .card:last-child, .panel .card:last-child, .more-shows .card:last-child 
 .cal-dots { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center; }
 .cal-dots i, .cal-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
 .cal-dots i.show, .cal-legend i.show { background: var(--orange); }
-.cal-dots i.event, .cal-legend i.event { background: var(--blue); }
+.cal-dots i.event, .cal-legend i.event { background: var(--blue); border-radius: 3px; } /* 形狀也不同，不只靠顏色分 */
 .cal-dots i.todo, .cal-legend i.todo { background: var(--ink-2); }
 .cal-titles { display: none; }
 .cal-legend { display: flex; gap: 16px; margin-top: 14px; font-size: var(--fs-small); font-weight: 700; flex-wrap: wrap; }
@@ -676,15 +692,15 @@ section .card:last-child, .panel .card:last-child, .more-shows .card:last-child 
 .tool-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 1000px) { .tool-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; } .tool-grid:not(.editing) > .tool-card:nth-last-child(2):nth-child(odd) { border-bottom: 0; } }
 .tool-card { position: relative; }
-.tool-card.editing > a { padding-right: 40px; }
+.tool-card.editing { position: relative; padding-bottom: 12px; }
 .tool-link { align-items: center; }
-.tool-actions { gap: 6px; margin-top: 6px; }
+.tool-actions { gap: 6px; margin: 6px 0 0 66px; }
 .tool-btn { position: relative; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 0; background: var(--inset); color: var(--ink); display: inline-grid; place-items: center; cursor: pointer; flex: none; }
 .tool-btn svg { width: 18px; height: 18px; }
 .tool-btn:hover:not(:disabled), .tool-btn:focus-visible { color: var(--ink); background: var(--cream-2); }
 .tool-btn:disabled { opacity: .35; cursor: default; }
-.tool-close { position: absolute; top: 4px; right: -6px; background: transparent; }
-.tool-close svg { width: 16px; height: 16px; }
+.tool-close { position: absolute; left: 166px; bottom: 12px; } /* 和拖曳、編輯同一排 */
+.tool-section-title h2 { text-wrap: balance; }
 /* 滑鼠移上去立刻顯示說明（不用瀏覽器內建 title 的延遲） */
 .tool-btn[data-tip]::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); padding: 4px 8px; border-radius: 8px; background: var(--ink); color: var(--white); font-size: var(--fs-small); line-height: 1.4; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; z-index: 5; }
 .tool-btn[data-tip]:hover:not(:disabled)::after, .tool-btn[data-tip]:focus-visible::after { opacity: 1; visibility: visible; }
@@ -786,7 +802,7 @@ html:has(.keep-sheet), body:has(.keep-sheet) { overflow: hidden; }
 .notes-group { display: flex; flex-direction: column; gap: 10px; }
 
 /* Google Keep 式瀑布流卡片（CSS multi-column，高度隨內容變化，內留陰影空間避免裁切） */
-.note-masonry { column-count: 1; column-gap: 12px; padding: 4px 2px; }
+.note-masonry { column-count: 1; column-gap: 12px; padding: 0; }
 @media (min-width: 360px) { .note-masonry { column-count: 2; column-gap: 12px; } }
 @media (min-width: 1000px) { .note-masonry { column-count: 3; column-gap: 16px; } }
 .note-card {
@@ -982,6 +998,7 @@ body > div > .oy-modal { z-index: 61; }
 .note-card { display: flex; margin-bottom: 0; }
 @media (min-width: 1000px) { .note-card { margin-bottom: 0; } }
 .note-card-foot { flex-direction: row; align-items: center; gap: 8px; margin-top: auto; }
+@media (max-width: 599.98px) { .note-card-foot { flex-direction: column; align-items: flex-start; gap: 4px; } .note-card-foot .note-card-time { margin-left: 0; } } /* 兩欄卡片很窄，標籤自己一行才看得懂 */
 .note-card-badges { min-width: 0; flex: 0 1 auto; }
 .note-card-time { flex: none; margin-left: auto; font-size: var(--fs-small); color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .note-card-snippet { margin: 2px 0 0; padding: 4px 8px; border-radius: 8px; background: var(--inset); font-size: var(--fs-small); line-height: 1.55; color: var(--dim); overflow-wrap: anywhere; }

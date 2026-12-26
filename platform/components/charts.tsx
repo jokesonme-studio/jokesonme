@@ -18,7 +18,7 @@ function niceMax(v: number): number {
 
 /** 每月收入／支出雙長條＋淨利折線（同一個軸，單位都是元）。 */
 export function MonthlyChart({ rows }: { rows: MonthRow[] }) {
-  const top = niceMax(Math.max(1, ...rows.map((r) => Math.max(r.income, r.expense, r.net))));
+  const top = niceMax(Math.max(1000, ...rows.map((r) => Math.max(r.income, r.expense, r.net))));
   const low = Math.min(0, ...rows.map((r) => r.net));
   // 刻度是上限的一半；負的那邊以上限的四分之一為一格，只留需要的高度，又不會和零線擠在一起
   const bottom = low < 0 ? -Math.ceil(-low / (top / 4)) * (top / 4) : 0;
@@ -110,7 +110,7 @@ export function MembershipChart({ rows, partialMonth }: { rows: MembershipMonth[
       </div>
       <div role="img" aria-label="每月付費會員扣款數長條圖">
         <div className="plot">
-          {[0, top / 2, top].map((t) => <div key={t} className={`plot-line${t === 0 ? " zero" : ""}`} style={{ top: `${(1 - t / top) * 100}%` }}><span className="plot-tick">{t}</span></div>)}
+          {[0, top / 2, top].filter(Number.isInteger).map((t) => <div key={t} className={`plot-line${t === 0 ? " zero" : ""}`} style={{ top: `${(1 - t / top) * 100}%` }}><span className="plot-tick">{t}</span></div>)}
           <div className="plot-cols">
             {rows.map((r) => (
               <div key={r.month} className="plot-col">

@@ -24,11 +24,16 @@ select ('00000000-0000-4000-8000-' || lpad(to_hex(49152 + n), 12, '0'))::uuid,
   (array['00000000-0000-4000-8000-0000000000b1','00000000-0000-4000-8000-0000000000b4','00000000-0000-4000-8000-0000000000b3','00000000-0000-4000-8000-0000000000b9'])[1 + n % 4]::uuid,
   (array['演出票房','場地租借','周邊商品','付費會員','工作人員','品牌贊助','設備道具'])[1 + n % 7],
   (array['假票房','假場租','假周邊','假會員','假工讀費，這一筆的備註故意寫得很長，用來確認清單在手機上會收成兩行而不會把金額擠出去','假贊助','假道具'])[1 + n % 7],
-  (array[82000,-21000,6400,9900,-8800,45000,-3500])[1 + n % 7] + n * 11,
+  (array[182000,-61000,16400,29900,-28800,145000,-13500])[1 + n % 7] + n * 11,
   case when n % 7 in (4, 6) then (array['柏文','芭樂','兔子'])[1 + n % 3] end,
   case when n % 9 = 0 then array['巧達','大弋'] else '{}'::text[] end,
   least(current_date, date_trunc('year', current_date)::date + (n * 8) % 360), '柏文', 900000 + n
 from generate_series(1, 44) n
+on conflict (id) do nothing;
+
+-- 七位數支出：確認大金額在手機上不會衝出卡片
+insert into transactions (id, show_id, category, notes, amount, date, recorded_by, sort_order) values
+ ('00000000-0000-4000-8000-00000000c0ff', '00000000-0000-4000-8000-0000000000b9', '設備道具', '假大額設備', -1234567, current_date - 20, '柏文', 900099)
 on conflict (id) do nothing;
 
 insert into settlements (id, member, amount, date, notes, sort_order, for_year)

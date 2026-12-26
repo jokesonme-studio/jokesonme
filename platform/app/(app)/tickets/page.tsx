@@ -63,7 +63,7 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
           names={names}
           detail={detail}
           listHref={q(base)}
-          emptyText={mine ? "目前沒有你開的或你認領的票。" : seg === "active" ? "目前沒有進行中的票。按右下角的＋開第一張。" : "還沒有結案的票。"}
+          emptyText={mine ? "目前沒有你開的或你認領的票。" : seg === "active" ? "目前沒有進行中的票。按「＋」開第一張。" : "還沒有結案的票。"}
           initialNew={sp.new === "1"}
         />
       </div>

@@ -34,6 +34,12 @@ const MEASURE = (W) => `(() => {
     outside: all.filter((e) => { const r = e.getBoundingClientRect(); if (!r.width || !r.height || (r.right <= W + 1 && r.left >= -1)) return false;
       for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== "visible") return false;
       return !e.closest(".visually-hidden"); }).map(name).slice(0, 3),
+    // 金額不能換行，太長會衝出自己的卡片而不是畫面：右緣要在卡片內距以內
+    spill: [...document.querySelectorAll(".amount, .pnl-net, .member-tile dd, .inbox-sum b, .part-list b, .vs-grid b, .log-row .amount")].filter(visible).filter((e) => {
+      const box = e.closest(".card, .member-tile, .inbox-sum div, .vs-grid > div, section"); if (!box) return false;
+      return e.getBoundingClientRect().right > box.getBoundingClientRect().right - parseFloat(getComputedStyle(box).paddingRight) + 1 || e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline"; }).map(name).slice(0, 4),
+    // 浮動新增鈕在電腦上不能蓋住內容
+    fab: W < 1000 ? 0 : [...document.querySelectorAll(".fab")].filter(visible).filter((f) => { const m = document.querySelector("main").getBoundingClientRect(); return f.getBoundingClientRect().right > m.left + 1; }).length,
     shadow: all.filter((e) => getComputedStyle(e).boxShadow !== "none").map(name).slice(0, 3),
     tiny: all.filter((e) => visible(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < (e.closest(".nav, .plot, .plot-x") ? 13 : 14)).map((e) => name(e) + getComputedStyle(e).fontSize).slice(0, 5),
     small: [...document.querySelectorAll("button, select, input:not([type=hidden]):not([type=checkbox]):not([type=radio]), .btn, .icon-btn, .filter-chips a, .seg-tabs a, .nav a")].filter((e) => visible(e) && !e.closest(".visually-hidden")).filter((e) => { const r = e.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5; }).map((e) => name(e) + Math.round(e.getBoundingClientRect().width) + "×" + Math.round(e.getBoundingClientRect().height)).slice(0, 5),
@@ -67,6 +73,8 @@ try {
         if (m.scroll) fail(path, width, "頁面會左右捲動");
         for (const s of m.outside) fail(path, width, `超出畫面 ${s}`);
         for (const s of m.shadow) fail(path, width, `有陰影 ${s}`);
+        for (const s of m.spill) fail(path, width, `金額衝出卡片 ${s}`);
+        if (m.fab) fail(path, width, "新增鈕蓋到內容");
         for (const s of m.tiny) fail(path, width, `字太小 ${s}`);
         for (const s of m.small) fail(path, width, `按鈕小於 44px ${s}`);
       }
@@ -80,6 +88,9 @@ try {
   if (!broken.includes("尾巴碰到圓角")) fail("自我檢查", 375, "把尾巴移進圓角卻沒有被抓到");
   await page.evaluate(`document.head.insertAdjacentHTML("beforeend", "<style>main *{font-size:11px!important}.card{box-shadow:0 0 1px red}.nav a{min-height:0!important;height:20px;flex:none!important}main{width:3000px}</style>")`);
   const m = await inspect(page, "/home", 375);
+  await page.goto(`${BASE}/finance`);
+  await page.evaluate(`document.querySelector(".grid-stats .amount").textContent = "−$123,456,789,012"`);
+  if (!(await inspect(page, "/finance", 360)).spill.length) fail("自我檢查", 360, "故意塞太長的金額卻沒有被抓到");
   for (const [key, bad] of Object.entries({ 陰影: m.shadow.length, 字太小: m.tiny.length, 按鈕太小: m.small.length, 超出畫面: m.outside.length })) if (!bad) fail("自我檢查", 375, `故意弄壞${key}卻沒有被抓到`);
 } finally {
   browser.close();

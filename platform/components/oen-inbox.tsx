@@ -83,10 +83,10 @@ function InboxCard({ g, shows, members, incomeCategories, run, pending }: {
         <span>{g.totals.lines} 列・{g.totals.qty} 張</span>
       </div>
       <div className="inbox-sum">
-        <div><small>收取</small><b>{money(g.totals.gross)}</b></div>
+        <div><small>收取</small><b>{signedMoney(g.totals.gross)}</b></div>
         <div><small>手續費</small><b>{money(-g.totals.fee)}</b></div>
         <div><small>退款</small><b>{money(-g.totals.refund)}</b></div>
-        <div><small>淨額</small><b>{money(g.totals.net)}</b></div>
+        <div><small>淨額</small><b>{signedMoney(g.totals.net)}</b></div>
       </div>
       <div className="meta inbox-flags">
         {g.show ? <span>參與成員：<b>{g.show.included.length === members.length ? "全員" : g.show.included.join("、")}</b>（{g.show.sourceLabel}）</span> : <span>請先改派到正確的演出</span>}

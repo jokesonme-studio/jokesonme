@@ -40,7 +40,7 @@ export default async function ShowsPage({ searchParams }: PageProps<"/shows">) {
         {next ? (
           <NextShow show={next} today={today} todos={todos} notes={noteCount(next.id)} />
         ) : (
-          <Empty>還沒有排日期的演出。點下面的演出、按右上角的編輯填日期，或按右下角 ＋ 新增。</Empty>
+          <Empty>還沒有排日期的演出。點下面的演出、按右上角的編輯填日期，或按「＋」新增。</Empty>
         )}
         {upcoming.length > 1 ? (
           <section>

@@ -72,6 +72,7 @@ export default function VenueCalendar() {
             ))}
           </div>
         </div>
+        <p className="vc-swipe mobile-only">左右滑可以看完整個月</p>
         <div className="vc-scroll"><div className="vc-grid">
           {HEAD.map((h) => <div className="vc-dow" key={h}>{h}</div>)}
           {monthDays(month).map((d) => {
