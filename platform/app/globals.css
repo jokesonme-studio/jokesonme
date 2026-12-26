@@ -189,7 +189,7 @@ section .card:last-child, .panel .card:last-child, .more-shows .card:last-child 
 .side > a:hover { background: var(--cream-2); }
 .side > a.on:not(.nav-who) { background: var(--orange); font-weight: 900; }
 .side > a.on:not(.nav-who)::after { content: ""; position: absolute; left: calc(100% - 16px); top: 50%; width: 34px; height: 24px; background: var(--orange); clip-path: path("M0 0C10 3 14 8 33 10C35 11 35 13 33 14C14 16 10 21 0 24Z"); transform: translateY(-50%); }
-.side-capture { margin: 0 20px 20px 0; min-height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 20px 0 10px; border: 0; border-radius: 30px; background: var(--ink); color: var(--white); font-size: var(--fs-md); font-weight: 900; transition: transform .12s; }
+.side-capture { margin: 0 20px 8px 0; min-height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 20px 0 10px; border: 0; border-radius: 30px; background: var(--ink); color: var(--white); font-size: var(--fs-md); font-weight: 900; transition: transform .12s; }
 .side-capture:active { transform: scale(.96); }
 .side-capture .char { width: 44px; }
 .side-capture kbd { margin-left: auto; font: inherit; font-size: var(--fs-small); opacity: .7; }
