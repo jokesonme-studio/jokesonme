@@ -1,3 +1,4 @@
+import Empty from "@/components/empty";
 import { requirePage } from "@/lib/auth/current";
 import { listUsers } from "@/lib/todos";
 import { MEMBER_NAMES } from "@/lib/members";
@@ -19,7 +20,7 @@ export default async function AdminUsersPage() {
       <TopBar me={me} title="登入核准" back={{ href: "/me", label: "帳號" }} sub={<>等待核准 {pending.length} 人・已核准 {approved.length} 人</>} />
       <div className="content">
         <div className="section"><b>等待核准</b><span>{pending.length} 人</span></div>
-        {pending.length === 0 ? <p className="empty">沒有等待核准的人</p> : pending.map((u) => <ApproveCard key={u.id} u={u} />)}
+        {pending.length === 0 ? <Empty>沒有等待核准的人</Empty> : pending.map((u) => <ApproveCard key={u.id} u={u} />)}
 
         <div className="section"><b>已核准</b><span>{approved.length} 人</span></div>
         {approved.map((u) => (
@@ -28,7 +29,7 @@ export default async function AdminUsersPage() {
             <div className="meta"><span className="tag">{ROLE_LABEL[u.role!]}</span></div>
             {u.id !== me.id ? (
               <details style={{ marginTop: 10 }}>
-                <summary style={{ fontSize: "var(--fs-secondary)", color: "var(--ink-2)", cursor: "pointer" }}>修改身分或停用</summary>
+                <summary style={{ fontSize: "var(--fs-small)", color: "var(--ink-2)", cursor: "pointer" }}>修改身分或停用</summary>
                 <ApproveForm u={u} label="更新" />
                 <form action={revokeUser} style={{ marginTop: 8 }}>
                   <input type="hidden" name="id" value={u.id} />
@@ -54,8 +55,8 @@ function UserLine({ u }: { u: UserRow }) {
   return (
     <div className="title">
       {displayName(u)}
-      {u.member_name && u.member_name !== u.display_name ? <span style={{ color: "var(--ink-2)", fontSize: "var(--fs-secondary)" }}>（LINE：{u.display_name}）</span> : null}
-      {!u.last_login_at ? <span style={{ color: "var(--ink-2)", fontSize: "var(--fs-secondary)" }}>・尚未登入過，從群組自動建立</span> : null}
+      {u.member_name && u.member_name !== u.display_name ? <span style={{ color: "var(--ink-2)", fontSize: "var(--fs-small)" }}>（LINE：{u.display_name}）</span> : null}
+      {!u.last_login_at ? <span style={{ color: "var(--ink-2)", fontSize: "var(--fs-small)" }}>・尚未登入過，從群組自動建立</span> : null}
     </div>
   );
 }

@@ -1,12 +1,13 @@
 "use client";
 // 待辦清單的互動層：打勾、認領、刪除先在畫面上生效，伺服器在背景存（樂觀更新）；
 // 點待辦直接用已載入的資料打開面板，不再跟伺服器要一次。失敗時跳提示並以伺服器資料為準。
+import Empty from "@/components/empty";
 import { useOptimistic, useState, useTransition } from "react";
 import { claimTodo, createTodo, deleteTodo, toggleDone, updateTodo } from "@/app/(app)/todos/actions";
 import Link from "next/link";
-import { dueUrgency, formatDueLabel, formatMonthDay, formatTaipeiDateTime } from "@/lib/dates";
+import { dueUrgency, formatDueStatus, formatMonthDay, formatTaipeiDateTime } from "@/lib/dates";
 import ShowPicker, { type PickerData } from "@/components/show-picker";
-import { IconChevron, IconPlus } from "@/components/icons";
+import { IconCheck, IconChevron, IconPlus } from "@/components/icons";
 
 export type BoardTodo = {
   id: string;
@@ -103,7 +104,7 @@ export default function TodoBoard(props: {
     <>
       {error ? <div className="notice" role="alert">{error}</div> : null}
       {!groups.some((g) => g.todos.some((t) => !!t.doneAt === props.showDone)) ? (
-        <p className="empty">{props.emptyText}</p>
+        <Empty>{props.emptyText}</Empty>
       ) : (
         groups.map((g) => {
           const visible = g.todos.filter((t) => !!t.doneAt === props.showDone);
@@ -140,12 +141,12 @@ export default function TodoBoard(props: {
                       aria-label={done ? `把「${t.title}」改回未完成` : `完成「${t.title}」`}
                       onClick={() => run({ id: t.id, kind: "toggle", me: props.meId }, () => toggleDone(fd({ id: t.id, done: done ? "1" : "0" })))}
                     >
-                      <i>{done ? "✓" : ""}</i>
+                      <i>{done ? <IconCheck /> : null}</i>
                     </button>
                     <button className="row-main" type="button" onClick={() => setSelected(t.id)} style={{ background: "none", border: 0, padding: 0, textAlign: "left", cursor: "pointer" }}>
                       <div className="title">{t.title}</div>
                       <div className="meta">
-                        {t.dueDate ? <span className={`due ${dueUrgency(t.dueDate, today, done)}`}>{formatDueLabel(t.dueDate)}</span> : null}
+                        {t.dueDate ? <span className={`due ${dueUrgency(t.dueDate, today, done)}`}>{formatDueStatus(t.dueDate, today, done)}</span> : null}
                         {t.assignees.length ? t.assignees.map((u) => <span key={u} className="tag">{name(u)}</span>) : <span className="tag free">未認領</span>}
                         <span>{SOURCE_LABEL[t.source]}</span>
                         {done && t.doneBy ? <span>{name(t.doneBy)} 完成</span> : null}

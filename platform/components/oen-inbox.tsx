@@ -1,5 +1,7 @@
 "use client";
 // 待確認佇列的互動：每演出一張卡（可展開逐列），核准整卡或勾選的列；改派演出／分類；略過；人工標為已入帳。
+import Empty from "@/components/empty";
+import { flowClass, money, signedMoney } from "@/lib/finance/format";
 import { useState, useTransition } from "react";
 import { approveInbox, markInboxHistorical, reassignInbox, skipInbox, unskipInbox, type ActionResult } from "@/app/(app)/finance/actions";
 import { formatMonthDay, todayInTaipei } from "@/lib/dates";
@@ -17,7 +19,6 @@ export type InboxGroupView = {
 };
 type ShowOpt = { id: string; name: string; performanceDate: string | null; kind: string };
 
-const money = (n: number) => `${n < 0 ? "−" : ""}$${Math.abs(Math.round(n)).toLocaleString()}`;
 const LINE_TYPE: Record<string, string> = { ticket: "票", membership: "會員", merch: "周邊", adjustment: "調整", other: "其他" };
 
 export default function OenInbox(props: {
@@ -38,7 +39,7 @@ export default function OenInbox(props: {
   return (
     <>
       {msg ? <div className={`notice${msg.ok ? "" : " bad"}`} role="status">{msg.text}</div> : null}
-      {total === 0 ? <p className="empty">目前沒有待確認的 Oen 明細。下次 Oen 金流進明細後會出現在這裡。</p> : null}
+      {total === 0 ? <Empty>目前沒有待確認的 Oen 明細。下次 Oen 金流進明細後會出現在這裡。</Empty> : null}
       {props.groups.map((g) => (
         <InboxCard key={g.showId ?? "none"} g={g} shows={props.shows} members={props.members} incomeCategories={props.incomeCategories} run={run} pending={pending} />
       ))}
@@ -120,7 +121,7 @@ function InboxCard({ g, shows, members, incomeCategories, run, pending }: {
                   {l.refund ? <span>退款 {money(-l.refund)}</span> : null}
                 </span>
               </span>
-              <span className={`amount ${l.net >= 0 ? "pos" : "neg"}`}>{money(l.net)}</span>
+              <span className={flowClass(l.net)}>{signedMoney(l.net)}</span>
             </label>
           ))}
         </div>

@@ -59,7 +59,7 @@ export default function LiffLogin({ liffId, next }: { liffId: string; next: stri
       {error ? (
         <>
           <div className="notice">{error}</div>
-          <a className="btn btn-line btn-block" href={`/login?next=${encodeURIComponent(next)}`}>改用 LINE 登入</a>
+          <a className="btn btn-primary btn-block" href={`/login?next=${encodeURIComponent(next)}`}>改用 LINE 登入</a>
         </>
       ) : (
         <p className="page-sub">登入中…</p>

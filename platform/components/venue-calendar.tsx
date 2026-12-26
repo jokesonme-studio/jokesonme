@@ -72,7 +72,7 @@ export default function VenueCalendar() {
             ))}
           </div>
         </div>
-        <div className="vc-grid">
+        <div className="vc-scroll"><div className="vc-grid">
           {HEAD.map((h) => <div className="vc-dow" key={h}>{h}</div>)}
           {monthDays(month).map((d) => {
             const key = iso(d);
@@ -93,20 +93,20 @@ export default function VenueCalendar() {
               </div>
             );
           })}
-        </div>
+        </div></div>
         <div className="vc-legend">
           <span><i className="sw pick" />帶狀節目（要訂的場次）</span>
           <span><i className="dot ours" />看我笑話已訂</span>
           <span><i className="dot om" />漫才 open mic（推算）</span>
           <span><i className="dot" />別人已訂</span>
-          <span className="hol-key">紅字＝節日或連假</span>
+          <span><i className="sw hol" />節日或連假</span>
         </div>
       </section>
 
       <section className="vc-detail">
         <div>
           <p className="venue-eyebrow">{month} 月場次</p>
-          <p className="vc-big">{md(booking.date)}<small className={booking.sunday ? "sun" : undefined}>週{weekday(booking.date)} {booking.slot}</small></p>
+          <p className="vc-big">{md(booking.date)}<small>週{weekday(booking.date)} {booking.slot}</small></p>
           <div className="vc-chips">
             <span className={`vc-status ${booking.status === "已確認" ? "done" : ""}`}>{booking.status}</span>
             <span className={`vc-chip ${booking.gap === "距 1 天" || booking.gap === "距 6 天" ? "warn" : "good"}`}>{booking.gap}</span>

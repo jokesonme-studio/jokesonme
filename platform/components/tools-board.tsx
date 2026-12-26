@@ -7,6 +7,7 @@
 // 管理按鈕放在卡片連結外面；送出後伺服器會再檢查權限與欄位，失敗原因用中文顯示。
 // 排序：useOptimistic 先顯示新順序，server action 成功後伺服器資料接手；失敗時 transition 結束就自動回到原本順序。
 // 只能 import type from @/lib/tools：那支檔案會連資料庫，不能進瀏覽器。
+import Empty from "@/components/empty";
 import { useRouter } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import {
@@ -18,8 +19,6 @@ import { applyOrder } from "@/lib/reorder";
 import { IconClose, IconEdit, IconGrip, IconPlus, IconTrash } from "@/components/icons";
 import EmojiPicker from "@/components/emoji-picker";
 import { useSortable } from "@/components/use-sortable";
-
-const ICON_STYLE = { fontSize: 26, lineHeight: "32px", width: 32, flex: "none", textAlign: "center" } as const;
 
 type Board = { sections: ToolSection[]; tools: Tool[] };
 type OrderChange = { kind: "sections"; ids: string[] } | { kind: "tools"; sectionId: string; ids: string[] };
@@ -122,7 +121,7 @@ export default function ToolsBoard({ sections, tools }: Board) {
       {error ? <div ref={noticeRef} className="notice bad" role="alert">{error}</div> : null}
       <p ref={statusRef} className="visually-hidden" role="status" aria-live="polite" />
 
-      {!editing && listed.length === 0 ? <p className="empty">目前沒有上架中的工具。按「新增工具」加第一個。</p> : null}
+      {!editing && listed.length === 0 ? <Empty>目前沒有上架中的工具。按「新增工具」加第一個。</Empty> : null}
 
       <div ref={sectionListRef} className="tool-sections">
         {shown.map((s) => (
@@ -156,7 +155,7 @@ export default function ToolsBoard({ sections, tools }: Board) {
           <summary>已下架（{archived.length}）</summary>
           {archived.map((t) => (
             <div key={t.id} className="card row" style={{ alignItems: "center" }}>
-              <span aria-hidden="true" style={ICON_STYLE}>{t.icon}</span>
+              <span aria-hidden="true" className="tool-icon">{t.icon}</span>
               <span className="row-main">
                 <span className="title">{t.name}</span>
                 <span className="meta"><span>{sectionName.get(t.sectionId) ?? "原區塊已刪除，復原後放到第一個區塊"}</span></span>
@@ -238,8 +237,8 @@ function SectionBlock({
       <div ref={toolListRef} className={editing ? "tool-grid editing" : "tool-grid"}>
         {tools.map((t) => (
           <div key={t.id} data-sort-id={t.id} className={editing ? "card tool-card editing" : "card tool-card"}>
-            <a className="row" href={t.url} target="_blank" rel="noopener noreferrer" style={{ color: "inherit", textDecoration: "none" }}>
-              <span aria-hidden="true" style={ICON_STYLE}>{t.icon}</span>
+            <a className="row tool-link" href={t.url} target="_blank" rel="noopener noreferrer">
+              <span aria-hidden="true" className="tool-icon">{t.icon}</span>
               <span className="row-main">
                 <span className="title">{t.name}</span>
                 {t.description ? <span className="meta">{t.description}</span> : null}

@@ -1,3 +1,5 @@
+import Empty from "@/components/empty";
+import { flowClass, signedMoney } from "@/lib/finance/format";
 import Link from "next/link";
 import { requirePage } from "@/lib/auth/current";
 import { listRecentTransactions, type LogRow } from "@/lib/finance/data";
@@ -5,7 +7,6 @@ import { countPendingLines } from "@/lib/finance/oen";
 import { formatMonthDay, formatTaipeiStamp, todayInTaipei } from "@/lib/dates";
 import FinanceHead from "@/components/finance-head";
 
-const money = (n: number) => `${n > 0 ? "+" : n < 0 ? "-" : ""}$${Math.abs(n).toLocaleString()}`;
 const STEP = 50;
 const MAX = 200; // 加入者要用 id 清單查操作紀錄，太多會讓網址過長
 
@@ -44,7 +45,7 @@ export default async function LogPage({ searchParams }: PageProps<"/finance/log"
           <span className="toolbar-note">最近 {rows.length} 筆</span>
           <Link className="btn btn-ghost btn-sm" href={href({ deleted: !showDeleted })}>{showDeleted ? "隱藏已刪除" : "也顯示已刪除"}</Link>
         </div>
-        {rows.length === 0 ? <p className="empty">還沒有任何收支</p> : null}
+        {rows.length === 0 ? <Empty>還沒有任何收支</Empty> : null}
         {groups.map((g) => (
           <section key={g.key + g.rows[0].id}>
             <div className="section"><b>{g.label}</b><span>{g.rows.length} 筆</span></div>
@@ -66,7 +67,7 @@ export default async function LogPage({ searchParams }: PageProps<"/finance/log"
                       {r.deletedAt ? <span className="badge unsettled">已刪除{r.deletedBy ? `（${r.deletedBy}）` : ""}</span> : null}
                     </div>
                   </div>
-                  <span className={`amount ${r.amount >= 0 ? "pos" : "neg"}`}>{money(r.amount)}</span>
+                  <span className={flowClass(r.amount)}>{signedMoney(r.amount)}</span>
                 </li>
               ))}
             </ul>

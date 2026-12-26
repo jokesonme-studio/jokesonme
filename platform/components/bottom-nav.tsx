@@ -30,7 +30,6 @@ export default function BottomNav({ role }: { role: string }) {
   return (
     <nav className="nav" aria-label="主要導覽">
       <div className="nav-inner">
-        <div className="nav-brand">看我笑話</div>
         {ITEMS.filter((i) => i.areas.includes(role)).map(({ href, label, Icon, deskOnly }) => {
           const on = path.startsWith(href);
           return (

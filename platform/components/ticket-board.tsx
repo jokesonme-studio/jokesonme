@@ -1,6 +1,7 @@
 "use client";
 // 開發頁的互動層（spec dev-tickets）：卡片列表、票頁（輪到誰、按鈕、描述、歷史、開工指令）、發布與編輯表單。
 // 按鈕只顯示伺服器算好的 allowedActions；送出後伺服器會再判斷一次，失敗原因用中文顯示。
+import Empty from "@/components/empty";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -36,7 +37,7 @@ export default function TicketBoard(props: {
   return (
     <>
       {props.tickets.length === 0 ? (
-        <p className="empty">{props.emptyText}</p>
+        <Empty>{props.emptyText}</Empty>
       ) : (
         props.tickets.map((t) => (
           <Link key={t.id} className="card row tk-card" href={withT(props.listHref, t.number)} scroll={false}>

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addDays, dueUrgency, formatDueLabel, formatMonthDay, formatTaipeiDateTime, todayInTaipei } from "./dates.ts";
+import { addDays, dueUrgency, formatDueLabel, formatDueStatus, formatMonthDay, formatTaipeiDateTime, todayInTaipei } from "./dates.ts";
 
 test("formatMonthDay：spec 範例表", () => {
   assert.equal(formatMonthDay("2026-10-21"), "10/21（三）");
@@ -45,4 +45,13 @@ test("截止日急迫度：過期、今天到三天內、之後、已完成不�
   assert.equal(dueUrgency("2026-11-01", "2026-10-30", false), "soon"); // 跨月
   assert.equal(dueUrgency("2026-10-20", "2026-10-22", true), "none");
   assert.equal(dueUrgency(null, "2026-10-22", false), "none");
+});
+
+test("截止標籤：未到、三天內只寫日期，逾期加晚了幾天，做完不加", () => {
+  assert.equal(formatDueStatus("2027-01-08", "2026-12-26", false), "1/8（五）前");
+  assert.equal(formatDueStatus("2026-12-28", "2026-12-26", false), "12/28（一）前");
+  assert.equal(formatDueStatus("2026-12-26", "2026-12-26", false), "12/26（六）前");
+  assert.equal(formatDueStatus("2026-12-21", "2026-12-26", false), "12/21（一）前・晚了 5 天");
+  assert.equal(formatDueStatus("2026-12-31", "2027-01-02", false), "12/31（四）前・晚了 2 天"); // 跨年
+  assert.equal(formatDueStatus("2026-12-21", "2026-12-26", true), "12/21（一）前");
 });

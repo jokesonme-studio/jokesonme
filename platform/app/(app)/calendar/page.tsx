@@ -1,6 +1,7 @@
 // 最後更新：2026-12-21
 // 誰幫忙的：Claude Code（Claude Opus 5.5）
 // 修改摘要：行事曆拿掉演出待辦（不再讀 listTodos、圖例移除「待辦截止」），只留演出與內部行程。
+import Empty from "@/components/empty";
 import Link from "next/link";
 import { requirePage } from "@/lib/auth/current";
 import { showCalendarFeed } from "@/lib/calendar/feed";
@@ -72,7 +73,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
         </section>
         <section>
           <div className="section"><h2>{formatMonthDay(picked)}</h2><span>{dayItems.length ? `${dayItems.length} 項` : ""}</span></div>
-          {dayItems.length ? dayItems.map((i, n) => <DayRow key={n} item={i} editHref={i.kind === "event" ? href({ edit: i.id! }) : undefined} />) : <p className="empty">這天沒有安排</p>}
+          {dayItems.length ? dayItems.map((i, n) => <DayRow key={n} item={i} editHref={i.kind === "event" ? href({ edit: i.id! }) : undefined} />) : <Empty>這天沒有安排</Empty>}
         </section>
       </div>
       <Link className="fab" href={href({ new: "1" })} aria-label="新增內部行程"><IconPlus /></Link>

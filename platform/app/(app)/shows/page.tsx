@@ -1,12 +1,14 @@
 // 最後更新：2026-12-21
 // 誰幫忙的：Claude Code（Claude Opus 5.5）
 // 修改摘要：「商演合作」下面加「YouTube 頻道影片排程」入口（/youtube-schedule），手機底部導覽沒有這一項，從這裡進。
+import Empty from "@/components/empty";
 import Link from "next/link";
 import { requirePage } from "@/lib/auth/current";
-import { daysBetween, listPerformances, pickableShows, seriesOf, SHOW_SERIES, SHOW_TYPE_LABEL, type Show } from "@/lib/shows";
+import { listPerformances, pickableShows, seriesOf, SHOW_SERIES, type Show } from "@/lib/shows";
 import { listTodos } from "@/lib/todos";
 import { formatMonthDay, todayInTaipei } from "@/lib/dates";
 import TopBar from "@/components/top-bar";
+import NextShow from "@/components/next-show";
 import DateBadge from "@/components/date-badge";
 import { IconChevron, IconPlus } from "@/components/icons";
 import { listIdeas } from "@/lib/ideas";
@@ -36,18 +38,9 @@ export default async function ShowsPage({ searchParams }: PageProps<"/shows">) {
       <TopBar me={me} title="演出" />
       <div className="content">
         {next ? (
-          <Link href={`/shows/${next.id}`} className="hero">
-            <div className="hero-top"><span>下一場・{seriesOf(next)}・{SHOW_TYPE_LABEL[next.type]}</span><IconChevron className="chev" /></div>
-            <div className="hero-title">{next.name}</div>
-            <div className="hero-stats">
-              <div><b>{formatMonthDay(next.performanceDate!)}</b><span>演出日</span></div>
-              <div><b>{daysBetween(today, next.performanceDate!)} 天</b><span>倒數</span></div>
-              <div><b>{noteCount(next.id)} 則</b><span>筆記</span></div>
-              <div><b>{openCount(next.id)} 件</b><span>未完成待辦</span></div>
-            </div>
-          </Link>
+          <NextShow show={next} today={today} todos={todos} notes={noteCount(next.id)} />
         ) : (
-          <p className="empty">還沒有排日期的演出。點下面的演出、按右上角的編輯填日期，或按右下角 ＋ 新增。</p>
+          <Empty>還沒有排日期的演出。點下面的演出、按右上角的編輯填日期，或按右下角 ＋ 新增。</Empty>
         )}
         {upcoming.length > 1 ? (
           <section>

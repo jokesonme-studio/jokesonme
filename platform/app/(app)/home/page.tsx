@@ -1,15 +1,17 @@
+import Empty from "@/components/empty";
 import Link from "next/link";
 import { requirePage } from "@/lib/auth/current";
-import { daysBetween, listShows, pickableShows, seriesOf, SHOW_TYPE_LABEL } from "@/lib/shows";
+import { listShows, pickableShows, seriesOf } from "@/lib/shows";
 import { applyFilter, listTodos } from "@/lib/todos";
 import { countPendingLines } from "@/lib/finance/oen";
 import { financeSchedule } from "@/lib/finance/schedule";
-import { formatMonthDay, todayInTaipei } from "@/lib/dates";
+import { dueUrgency, formatDueStatus, formatMonthDay, todayInTaipei } from "@/lib/dates";
 import { listTickets } from "@/lib/tickets/data";
 import { turnFor } from "@/lib/tickets/turn";
 import { ticketLabel } from "@/lib/tickets/flow";
 import { mergedPrs } from "@/lib/tickets/github";
 import TopBar from "@/components/top-bar";
+import NextShow from "@/components/next-show";
 import DateBadge from "@/components/date-badge";
 import FinanceSchedule from "@/components/finance-schedule";
 import { IconChevron } from "@/components/icons";
@@ -37,15 +39,7 @@ export default async function HomePage() {
       <TopBar me={me} title="首頁" sub={formatMonthDay(today)} />
       <div className="content">
         {next ? (
-          <Link href={`/shows/${next.id}`} className="hero">
-            <div className="hero-top"><span>下一場・{seriesOf(next)}・{SHOW_TYPE_LABEL[next.type]}</span><IconChevron className="chev" /></div>
-            <div className="hero-title">{next.name}</div>
-            <div className="hero-stats">
-              <div><b>{formatMonthDay(next.performanceDate!)}</b><span>演出日</span></div>
-              <div><b>{daysBetween(today, next.performanceDate!)} 天</b><span>倒數</span></div>
-              <div><b>{openCount(next.id)} 件</b><span>未完成待辦</span></div>
-            </div>
-          </Link>
+          <NextShow show={next} today={today} todos={todos} />
         ) : (
           <Link href="/shows" className="card link-row"><span className="row-main">還沒排下一場演出，到演出補日期</span><IconChevron className="chev" /></Link>
         )}
@@ -94,11 +88,11 @@ export default async function HomePage() {
 
         <section>
           <div className="section"><h2>我的待辦</h2><Link href="/todos?f=all">全部待辦 <IconChevron className="chev" /></Link></div>
-          {mine.length === 0 ? <p className="empty">你目前沒有待辦。</p> : mine.slice(0, 6).map((t) => (
+          {mine.length === 0 ? <Empty>你目前沒有待辦。</Empty> : mine.slice(0, 6).map((t) => (
             <Link key={t.id} href={`/todos?t=${t.id}`} className="card show-row">
               <span className="show-row-main">
                 <span className="show-row-name">{t.title}</span>
-                <span className="meta">{t.show ? <span>{t.show.name}</span> : null}{t.dueDate ? <span className={`due ${t.dueDate < today ? "overdue" : daysBetween(today, t.dueDate) <= 3 ? "soon" : ""}`}>{formatMonthDay(t.dueDate)}前</span> : null}</span>
+                <span className="meta">{t.show ? <span>{t.show.name}</span> : null}{t.dueDate ? <span className={`due ${dueUrgency(t.dueDate, today, false)}`}>{formatDueStatus(t.dueDate, today, false)}</span> : null}</span>
               </span>
               <IconChevron className="chev" />
             </Link>

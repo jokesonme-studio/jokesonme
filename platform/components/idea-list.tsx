@@ -5,6 +5,7 @@
 // 筆記清單（筆記分頁與演出頁共用；資料表仍叫 ideas。spec idea-library「Assign idea to a show」）。
 // 頂端直接輸入就存（不開面板）；卡片：內容（點了編輯）、作者、時間、一個安靜的演出標籤（點了換演出）。
 // 新增、換演出、封存先在畫面上生效（樂觀更新），背景再存。
+import Empty from "@/components/empty";
 import { useOptimistic, useRef, useState, useTransition } from "react";
 import { assignIdea, createIdea, setIdeaArchived, updateIdea } from "@/app/(app)/ideas/actions";
 import { formatTaipeiDateTime } from "@/lib/dates";
@@ -87,7 +88,7 @@ export default function IdeaList(props: {
         />
       ) : null}
       {error ? <div className="notice" role="alert">{error}</div> : null}
-      {ideas.length === 0 ? <div className="empty">{props.emptyText}</div> : null}
+      {ideas.length === 0 ? <Empty>{props.emptyText}</Empty> : null}
       <div className="note-list">
         {ideas.map((i) => {
           const editable = props.mode !== "archived" && !i.id.startsWith("tmp-");

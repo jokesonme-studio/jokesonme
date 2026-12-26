@@ -21,6 +21,12 @@ export function formatDueLabel(iso: string): string {
   return `${formatMonthDay(iso)}前`;
 }
 
+/** 待辦的截止標籤：一律寫日期；還沒做完又過期的，再加晚了幾天。2026-12-21（今天 12/26）→ 「12/21（一）前・晚了 5 天」 */
+export function formatDueStatus(iso: string, today: string, done: boolean): string {
+  const late = done ? 0 : Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${iso}T00:00:00Z`)) / 86400000);
+  return late > 0 ? `${formatDueLabel(iso)}・晚了 ${late} 天` : formatDueLabel(iso);
+}
+
 /** 台北時間的今天（YYYY-MM-DD），排程判斷「今天」一律用這個。 */
 export function todayInTaipei(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(now);
