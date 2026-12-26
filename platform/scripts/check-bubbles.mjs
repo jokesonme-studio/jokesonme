@@ -9,8 +9,9 @@ if (!/^http:\/\/localhost(:|\/|$)/.test(BASE)) throw new Error("只能對本機�
 const WIDTHS = [360, 375, 390, 640, 780, 1000, 1100, 1280, 1440, 1800];
 const SHOW = "00000000-0000-4000-8000-0000000000b1";
 const AS = process.env.AS ?? "dev-admin"; // 「我的錢」只有八位成員看得到：AS=fake-2 再量一次
-const PAGES = ["/home", "/shows", `/shows/${SHOW}`, "/shows?new=1", "/calendar", "/calendar?new=1", "/ideas", "/ideas/venue-availability", "/todos", "/todos?t=00000000-0000-4000-8000-0000000000e1",
+const ALL = ["/home", "/shows", `/shows/${SHOW}`, "/shows?new=1", "/calendar", "/calendar?new=1", "/ideas", "/ideas/venue-availability", "/todos", "/todos?t=00000000-0000-4000-8000-0000000000e1",
   "/finance", "/finance/shows", `/finance/shows/${SHOW}`, "/finance/log", "/finance/inbox", "/tickets", "/tickets?t=1", "/tools", "/deals", "/youtube-schedule", "/me", "/admin/users", "/admin/template"];
+const PAGES = AS === "dev-admin" ? ALL : ALL.filter((p) => !p.startsWith("/admin")); // 一般成員開管理頁會被帶回首頁
 /** 每頁應該有幾個尾巴，多了少了都算錯 */
 const TAILS = { "/home": 2, [`/shows/${SHOW}`]: 1, "/calendar": 1, "/calendar?new=1": 1, "/youtube-schedule": 1, "/finance": 1 };
 

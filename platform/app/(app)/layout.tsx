@@ -25,7 +25,7 @@ async function captureData(me: UserRow): Promise<CaptureData | null> {
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await getCurrentUser();
-  if (!user) return children; // 每一頁的 requirePage 會帶著原本的網址去登入
+  if (!user) redirect("/login");
   if (user.status !== "approved" || !user.role) redirect("/pending");
   const role: Role = user.role;
   // 這幾份資料都不等：先畫出頁面，讀到了再補上數字與選項

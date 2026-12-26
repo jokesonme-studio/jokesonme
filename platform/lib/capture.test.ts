@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { captureNext, guessKind, kindFor, parseAmount, tooLong } from "./capture.ts";
+import { guessKind, kindFor, parseAmount, tooLong } from "./capture.ts";
 
 test("依內容猜類型（spec 範例表）", () => {
   for (const [text, kind] of [
@@ -30,10 +30,4 @@ test("太長的內容存之前就說，剛好等於上限可以存", () => {
   assert.equal(tooLong("money", "字".repeat(200)), null);
   assert.match(tooLong("money", "字".repeat(201))!, /200/);
   assert.match(tooLong("todo", "字".repeat(201))!, /200/);
-});
-
-test("還沒登入時，記一筆連結的內容留到登入後；其他參數不帶、太長就只回原頁", () => {
-  assert.equal(captureNext("/home", {}), "/home");
-  assert.equal(captureNext("/home", { capture: "money", text: "a b", x: "1" }), "/home?capture=money&text=a+b");
-  assert.equal(captureNext("/home", { capture: "note", text: "字".repeat(500) }), "/home");
 });

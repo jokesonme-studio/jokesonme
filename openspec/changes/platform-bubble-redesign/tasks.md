@@ -35,5 +35,5 @@
 - [x] 4.4 登入、待核准與 LIFF 登入畫面換成新版面；驗證：未登入、待核准、登入失敗三種狀態在 375px 與 1440px 都看得到下一步。 [after: 3.6]
 - [x] 4.5 依「網頁與 agent 走同一套檢查」新增 agent 查詢與記錄端點，滿足 Key scope and authentication、Agent overview、Agent todo and event operations；驗證：`platform/lib/claude/ops.test.ts` 通過，在本機以測試金鑰各打一次，操作紀錄是金鑰主人，回應不含金額與待核准筆數。 [after: 4.1]
 - [x] 4.6 首頁與「錢」最上面顯示登入者自己的錢，手機底部有「錢」，滿足 My money、Home shows my own money for the year、Quick add from finance overview、Idea library page、Keep-style note screen；驗證：`platform/lib/finance/calc.test.ts` 確認和成員分潤同一列相同，不是八位成員時不出現。 [after: 4.1]
-- [ ] 4.7 依「一次交付而不是分四批上線」收尾：移除沒有使用的舊樣式與元件，以新規格取代 Visual direction selection，開一個 PR；驗證：四個檢查重跑，泡泡檢查在 10 種寬度通過，由沒看過製作過程的 agent 檢查 375px 與 1440px 截圖。 [after: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6]
+- [x] 4.7 依「一次交付而不是分四批上線」收尾：移除沒有使用的舊樣式與元件，以新規格取代 Visual direction selection，開一個 PR；驗證：四個檢查重跑，泡泡檢查在 10 種寬度通過，由沒看過製作過程的 agent 檢查 375px 與 1440px 截圖。 [after: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6]
 - [ ] 4.8 Jesse 明說後合併，先套用 0024 再部署；驗證：正式庫既有演出筆數與名稱沒有變，部署後在已登入的 Chrome 開首頁、演出、筆記、錢，確認新樣式、財務數字沒有變、主控台沒有錯誤。 [after: 4.7]

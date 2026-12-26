@@ -37,11 +37,3 @@ export function tooLong(kind: CaptureKind, text: string): string | null {
   const label = { note: "筆記", todo: "待辦", money: "收支備註" }[kind];
   return n > LIMIT[kind] ? `${label}最多 ${LIMIT[kind]} 字，現在 ${n} 字，請先縮短${kind === "note" ? "" : "，或改存成筆記"}` : null;
 }
-
-/** 還沒登入就打開「記一筆」連結：登入後要回到同一個填好的面板。太長會塞不進登入用的 cookie，就只回原頁。 */
-export function captureNext(path: string, sp: Record<string, string | string[] | undefined>): string {
-  const keep = new URLSearchParams();
-  for (const k of ["capture", "text", "date"]) { const v = sp[k]; if (typeof v === "string") keep.set(k, v); }
-  const next = keep.has("capture") ? `${path}?${keep}` : path;
-  return next.length > 1500 ? path : next;
-}

@@ -4,7 +4,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requirePage } from "@/lib/auth/current";
-import { captureNext } from "@/lib/capture";
 import { listIdeas, listNoteCategories } from "@/lib/ideas";
 import {
   filterNotes, ideasHref, isExtraNoteCategory, NOTE_CATEGORIES, noteFilterLabel, noteFilterOptions, normalizeIdeasParams, quickUpcomingShows, SHOW_NOTES,
@@ -24,7 +23,7 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
   const sp = await searchParams;
   const params = normalizeIdeasParams(sp);
   if (params.redirectTo) redirect(params.redirectTo);
-  const me = await requirePage("ideas", captureNext("/ideas", sp));
+  const me = await requirePage("ideas", "/ideas");
   const actor = `user:${me.id}` as const;
 
   const [active, archived, shows, users, categories] = await Promise.all([

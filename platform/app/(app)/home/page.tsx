@@ -9,7 +9,6 @@ import { listLedger, listTransactions } from "@/lib/finance/data";
 import { myWeek } from "@/lib/home";
 import { loadShows, loadTodos, loadTurn } from "@/lib/home-data";
 import { listIdeas } from "@/lib/ideas";
-import { captureNext } from "@/lib/capture";
 import { parseNoteCard } from "@/lib/note-filter";
 import { showTitle } from "@/lib/show-name";
 import { daysBetween, pickableShows, seriesOf } from "@/lib/shows";
@@ -27,8 +26,8 @@ const orNull = <T,>(what: string, p: Promise<T>): Promise<T | null> => p.catch((
 
 // 首頁（spec home-dashboard）：只放跟登入的人自己有關的事。我的錢 → 輪到你 → 下一場 → 你的這七天 → 你最近的筆記。
 // 全團的東西在各自的頁面：大家手上在「待辦」、上片在「行程」、Oen 待核准與財務提醒在「錢」。
-export default async function HomePage({ searchParams }: PageProps<"/home">) {
-  const me = await requirePage("todos", captureNext("/home", await searchParams));
+export default async function HomePage() {
+  const me = await requirePage("todos", "/home");
   const actor = `user:${me.id}` as const;
   const today = todayInTaipei();
   const end = addDays(today, 6);
