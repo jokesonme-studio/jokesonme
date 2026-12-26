@@ -5,12 +5,14 @@
 // spec claude-ticket-tools「Note API」。純函式。
 import type { Idea } from "../ideas.ts";
 import { seriesOf, type Show } from "../shows.ts";
+import { isReminderNote } from "../templates.ts";
 import { ideasHref, noteCategory, noteCategoryError, noteExcerpt, OTHER_NOTES, SHOW_NOTES } from "../note-filter.ts";
 
 type ShowLike = Pick<Show, "id" | "name" | "type" | "series" | "performanceDate">;
 
 /** 筆記頁網址：有演出就篩到那一場；沒演出就篩它的分類（看笑營運或未分類筆記）；已封存的加 archived=1。 */
-export function noteUrl(origin: string, idea: Pick<Idea, "showId" | "archivedAt"> & { category?: Idea["category"] }): string {
+export function noteUrl(origin: string, idea: Pick<Idea, "showId" | "archivedAt"> & { id?: string; category?: Idea["category"] }): string {
+  if (idea.id && !idea.archivedAt && isReminderNote({ id: idea.id, showId: idea.showId })) return `${origin}/shows/${idea.showId}`; // 提醒筆記不在筆記頁
   const filter = idea.showId
     ? ({ kind: "show", showId: idea.showId } as const)
     : ({ kind: "category", category: noteCategory(null, idea.category) } as const);

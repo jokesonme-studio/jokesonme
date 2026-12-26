@@ -25,7 +25,7 @@ export default async function MePage() {
           <>
             <section>
               <Link className="card link-row" href="/admin/users"><span className="row-main">登入核准</span><IconChevron className="chev" /></Link>
-              <Link className="card link-row" href="/admin/template"><span className="row-main">月號模板</span><IconChevron className="chev" /></Link>
+              <Link className="card link-row" href="/admin/template"><span className="row-main">演出提醒範本</span><IconChevron className="chev" /></Link>
             </section>
           </>
         ) : null}

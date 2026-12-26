@@ -5,6 +5,7 @@ import { listIdeas } from "@/lib/ideas";
 import { daysBetween, getShow, listPerformances, pickableShows, seriesOf, SHOW_TYPE_LABEL, toPickerData } from "@/lib/shows";
 import { assignableUsers, groupByShow, listTodos, listUsers, nameMap } from "@/lib/todos";
 import { formatMonthDay, todayInTaipei } from "@/lib/dates";
+import { isReminderNote } from "@/lib/templates";
 import { displayName } from "@/lib/auth/users";
 import { listTransactions } from "@/lib/finance/data";
 import { signedMoney } from "@/lib/finance/format";
@@ -77,7 +78,7 @@ export default async function ShowPlanningPage({ params, searchParams }: PagePro
           <section className="col" data-part="notes" aria-labelledby="part-notes">
             <div className="col-head"><h2 id="part-notes">大家的點子</h2><span className="dim">{ideas.length} 則筆記</span></div>
             <IdeaList
-              ideas={ideas.map((i) => ({ id: i.id, text: i.text, author: names.get(i.authorUserId ?? "") ?? "成員", member: members.get(i.authorUserId ?? "") ?? null, mine: i.authorUserId === me.id, when: i.source?.sentAt ?? i.createdAt, showId: i.showId, showName: show.name, viaLine: !!i.source }))}
+              ideas={ideas.map((i) => ({ id: i.id, text: i.text, author: names.get(i.authorUserId ?? "") ?? (isReminderNote(i) ? "自動提醒" : "成員"), member: members.get(i.authorUserId ?? "") ?? null, mine: i.authorUserId === me.id, when: i.source?.sentAt ?? i.createdAt, showId: i.showId, showName: show.name, viaLine: !!i.source }))}
               picker={picker}
               contextShowId={id}
               me={displayName(me)}
