@@ -25,6 +25,19 @@ export async function saveEvent(fd: FormData) {
   redirect(back(fd));
 }
 
+/** 記一筆用：同樣的檢查與寫入，回傳結果而不是轉址，失敗時面板上的文字才會留著。 */
+export async function addEvent(fd: FormData): Promise<{ ok: true } | { ok: false; error: string }> {
+  const me = await requireAction("planning");
+  const input = validateEvent({
+    date: String(fd.get("date") ?? ""), time: String(fd.get("time") ?? ""),
+    title: String(fd.get("title") ?? ""), notes: String(fd.get("notes") ?? ""),
+  });
+  if ("error" in input) return { ok: false, error: input.error };
+  await createEvent(`user:${me.id}`, input, me.id);
+  revalidatePath("/calendar");
+  return { ok: true };
+}
+
 export async function removeEvent(fd: FormData) {
   const me = await requireAction("planning");
   await deleteEvent(`user:${me.id}`, String(fd.get("id") ?? ""), me.id);

@@ -1,57 +1,40 @@
-// 最後更新：2026-12-14 06:08（台北時間）
-// 誰幫忙的：看笑小柏 worker（Antigravity）
-// 修改摘要：支援篩選條件為「未分演出」時，樂觀新增或取消場次仍留在清單內。
 "use client";
-// 筆記清單（筆記分頁與演出頁共用；資料表仍叫 ideas。spec idea-library「Assign idea to a show」）。
-// 頂端直接輸入就存（不開面板）；卡片：內容（點了編輯）、作者、時間、一個安靜的演出標籤（點了換演出）。
-// 新增、換演出、封存先在畫面上生效（樂觀更新），背景再存。
+// 演出頁「大家的點子」（spec show-planning-page、idea-library）：每則筆記是作者說的一句話，自己的在右邊。
+// 頂端直接輸入就存；點一則可以編輯、換演出、封存。先在畫面上生效（樂觀更新），背景再存。
+import Empty from "@/components/empty";
 import { useOptimistic, useRef, useState, useTransition } from "react";
 import { assignIdea, createIdea, setIdeaArchived, updateIdea } from "@/app/(app)/ideas/actions";
+import { Character } from "@/components/character";
 import { formatTaipeiDateTime } from "@/lib/dates";
 import ShowPicker, { type PickerData } from "@/components/show-picker";
 import RichText from "@/components/rich-text";
 
-export type IdeaView = { id: string; text: string; author: string; when: string; showId: string | null; showName: string | null; viaLine: boolean };
-/** inbox = 未分演出、all = 全部、archived = 已封存、show = 某場演出頁 */
-export type IdeaListMode = "inbox" | "all" | "archived" | "show";
+export type IdeaView = { id: string; text: string; author: string; member: string | null; mine: boolean; when: string; showId: string | null; viaLine: boolean };
 
-type Patch =
-  | { kind: "add"; idea: IdeaView }
-  | { kind: "update"; id: string; text?: string; showId?: string | null; showName?: string | null }
-  | { kind: "remove"; id: string };
+type Patch = { kind: "add"; idea: IdeaView } | { kind: "update"; id: string; text: string } | { kind: "remove"; id: string };
 
 function applyPatch(list: IdeaView[], p: Patch): IdeaView[] {
   if (p.kind === "add") return [p.idea, ...list];
   if (p.kind === "remove") return list.filter((i) => i.id !== p.id);
-  return list.map((i) => (i.id === p.id ? { ...i, ...(p.text !== undefined ? { text: p.text } : {}), ...(p.showId !== undefined ? { showId: p.showId, showName: p.showName ?? null } : {}) } : i));
+  return list.map((i) => (i.id === p.id ? { ...i, text: p.text } : i));
 }
 
-export default function IdeaList(props: {
-  ideas: IdeaView[]; picker: PickerData; mode: IdeaListMode; contextShowId: string | null; emptyText: React.ReactNode;
-  /** 頂端輸入框（已封存不顯示） */
-  composer: boolean;
-  me: string;
-  /** 筆記頁有篩選時，哪些演出仍符合條件（null／省略＝沒有篩選）。spec idea-library「Filter notes by category or show」 */
-  filterShowIds?: string[] | null;
-  /** 篩選條件為「未分演出」時，沒有演出的筆記算符合條件 */
-  filterMatchesNoShow?: boolean;
-  /** 篩某一場時，頂端輸入框直接存到這場 */
-  composerShowId?: string | null;
-}) {
-  const fits = (showId: string | null) =>
-    !props.filterShowIds || (showId === null ? !!props.filterMatchesNoShow : props.filterShowIds.includes(showId));
+const fd = (o: Record<string, string>) => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(o)) f.set(k, v);
+  return f;
+};
+
+export default function IdeaList(props: { ideas: IdeaView[]; picker: PickerData; contextShowId: string; me: string; meMember: string | null; emptyText: React.ReactNode }) {
   const [ideas, patch] = useOptimistic(props.ideas, applyPatch);
   const [, start] = useTransition();
   const [editing, setEditing] = useState<IdeaView | null>(null);
-  const [picking, setPicking] = useState<IdeaView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const showName = (id: string | null) =>
-    id ? ([props.picker.next, ...props.picker.upcoming, ...props.picker.more].find((s) => s?.id === id)?.name ?? null) : null;
 
-  const run = (fn: () => Promise<void>, p?: Patch) => {
+  const run = (fn: () => Promise<void>, p: Patch) => {
     setError(null);
     start(async () => {
-      if (p) patch(p);
+      patch(p);
       try {
         await fn();
       } catch {
@@ -59,85 +42,35 @@ export default function IdeaList(props: {
       }
     });
   };
-  const fd = (o: Record<string, string>) => {
-    const f = new FormData();
-    for (const [k, v] of Object.entries(o)) f.set(k, v);
-    return f;
-  };
-  /** 換到某場（null = 不掛演出）；離開目前檢視就從清單移除。 */
-  const assign = (i: IdeaView, to: string | null) => {
-    const leaves = props.mode === "inbox" ? to !== null : props.mode === "show" ? to !== props.contextShowId : !fits(to);
-    run(
-      () => assignIdea(fd({ id: i.id, show_id: to ?? "", from_show_id: i.showId ?? "" })),
-      leaves ? { kind: "remove", id: i.id } : { kind: "update", id: i.id, showId: to, showName: showName(to) },
-    );
-  };
 
   return (
     <>
-      {props.composer ? (
-        <Composer
-          picker={props.picker}
-          fixedShowId={props.mode === "show" ? props.contextShowId : (props.composerShowId ?? null)}
-          onSave={(text, showId) => {
-            const temp: IdeaView = { id: `tmp-${Date.now()}`, text, author: props.me, when: new Date().toISOString(), showId, showName: showName(showId), viaLine: false };
-            const stays = (props.mode !== "inbox" || showId === null) && fits(showId);
-            run(() => createIdea(fd({ text, show_id: showId ?? "" })), stays ? { kind: "add", idea: temp } : undefined);
-          }}
-        />
-      ) : null}
+      <Composer
+        member={props.meMember}
+        onSave={(text) => run(
+          () => createIdea(fd({ text, show_id: props.contextShowId })),
+          { kind: "add", idea: { id: `tmp-${Date.now()}`, text, author: props.me, member: props.meMember, mine: true, when: new Date().toISOString(), showId: props.contextShowId, viaLine: false } },
+        )}
+      />
       {error ? <div className="notice" role="alert">{error}</div> : null}
-      {ideas.length === 0 ? <div className="empty">{props.emptyText}</div> : null}
-      <div className="note-list">
-        {ideas.map((i) => {
-          const editable = props.mode !== "archived" && !i.id.startsWith("tmp-");
-          return (
-            <article key={i.id} className="note">
-              {/* 內容含標題、條列等區塊元素，不能放在 <button> 裡；改用可點、可用鍵盤操作的 div */}
-              <div
-                className={`idea-body${editable ? " editable" : ""}`}
-                role={editable ? "button" : undefined}
-                tabIndex={editable ? 0 : undefined}
-                onClick={() => editable && setEditing(i)}
-                onKeyDown={(e) => { if (editable && (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); setEditing(i); } }}
-              >
-                <RichText text={i.text} />
-              </div>
-              <div className="note-foot">
-                <div className="meta">
-                  <span>{i.author}</span>
-                  <span>{formatTaipeiDateTime(i.when)}</span>
-                  {i.viaLine ? <span className="tag">LINE</span> : null}
-                </div>
-                {props.mode === "archived" ? (
-                  <button className="btn btn-ghost btn-sm" type="button" onClick={() => run(() => setIdeaArchived(fd({ id: i.id, archive: "0", show_id: i.showId ?? "" })), { kind: "remove", id: i.id })}>還原</button>
-                ) : props.mode !== "show" && editable ? (
-                  <button className={`show-tag${i.showId ? "" : " none"}`} type="button" onClick={() => setPicking(i)} aria-label={i.showName ? `演出：${i.showName}，點了換演出` : "選演出"}>
-                    {i.showName ?? "選演出"}
-                  </button>
-                ) : null}
-              </div>
-            </article>
-          );
-        })}
-      </div>
-
-      {picking ? (
-        <div className="sheet-backdrop" onClick={() => setPicking(null)}>
-          <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="pick-title" onClick={(e) => e.stopPropagation()}>
-            <h2 id="pick-title">放到哪一場？</h2>
-            <ShowPicker
-              data={props.picker}
-              value={picking.showId}
-              onChange={(to) => {
-                const target = picking;
-                setPicking(null);
-                if (to !== target.showId) assign(target, to);
-              }}
-            />
-          </div>
-        </div>
-      ) : null}
+      {ideas.length === 0 ? <div className="tile"><Empty>{props.emptyText}</Empty></div> : null}
+      {ideas.map((i) => {
+        const saved = !i.id.startsWith("tmp-");
+        return (
+          <article key={i.id} className={`say${i.mine ? " mine" : ""}`}>
+            <Character member={i.member} />
+            {/* 內容含標題、條列等區塊元素，不能放在 <button> 裡；改用可點、可用鍵盤操作的 div */}
+            <div
+              className={`say-text idea-body${saved ? " editable" : ""}`} role={saved ? "button" : undefined} tabIndex={saved ? 0 : undefined} aria-label={saved ? `編輯${i.author}的筆記：${i.text.slice(0, 40)}` : undefined}
+              onClick={(e) => { if (saved && !(e.target as HTMLElement).closest("a")) setEditing(i); }}
+              onKeyDown={(e) => { if (saved && (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); setEditing(i); } }}
+            >
+              <RichText text={i.text} />
+              <small>{i.author}・{formatTaipeiDateTime(i.when)}{i.viaLine ? "・LINE" : ""}</small>
+            </div>
+          </article>
+        );
+      })}
 
       {editing ? (
         <IdeaEditSheet
@@ -148,7 +81,7 @@ export default function IdeaList(props: {
             const target = editing;
             setEditing(null);
             if (text !== target.text) run(() => updateIdea(fd({ id: target.id, text, show_id: target.showId ?? "" })), { kind: "update", id: target.id, text });
-            if (showId !== target.showId) assign(target, showId);
+            if (showId !== target.showId) run(() => assignIdea(fd({ id: target.id, show_id: showId ?? "", from_show_id: target.showId ?? "" })), { kind: "remove", id: target.id });
           }}
           onArchive={(i) => {
             setEditing(null);
@@ -160,52 +93,38 @@ export default function IdeaList(props: {
   );
 }
 
-/** 頂端直接寫：打字、（筆記頁可選演出）、按存。⌘／Ctrl＋Enter 也能存。 */
-function Composer({ picker, fixedShowId, onSave }: { picker: PickerData; fixedShowId: string | null; onSave: (text: string, showId: string | null) => void }) {
+/** 頂端直接寫，按存。⌘／Ctrl＋Enter 也能存。 */
+function Composer({ member, onSave }: { member: string | null; onSave: (text: string) => void }) {
   const [text, setText] = useState("");
-  const [showId, setShowId] = useState<string | null>(fixedShowId);
-  const [picking, setPicking] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
-  const name = showId ? ([picker.next, ...picker.upcoming, ...picker.more].find((s) => s?.id === showId)?.name ?? null) : null;
   const submit = () => {
     const t = text.trim();
     if (!t) return ref.current?.focus();
-    onSave(t, showId);
+    onSave(t);
     setText("");
     if (ref.current) ref.current.style.height = "";
-    if (!fixedShowId) setShowId(null);
   };
   return (
-    <form className="composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <textarea
-        ref={ref}
-        aria-label="寫筆記"
-        placeholder="寫下筆記或靈感…（支援 Markdown）"
-        value={text}
-        maxLength={4000}
-        onChange={(e) => {
-          setText(e.target.value);
-          // iPhone（LIFF）的 Safari 不支援 field-sizing，手動讓輸入框跟著內容長高
-          e.currentTarget.style.height = "auto";
-          e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`;
-        }}
-        onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); } }}
-      />
-      <div className="composer-bar">
-        {fixedShowId ? <span className="composer-hint">存到這場</span> : (
-          <button type="button" className={`show-tag${showId ? "" : " none"}`} onClick={() => setPicking(true)}>{name ?? "不掛演出"}</button>
-        )}
-        <span className="spacer" />
+    <form className="say mine" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <Character member={member} mood="wow" />
+      <div className="say-text composer">
+        <textarea
+          ref={ref}
+          aria-label="寫筆記"
+          placeholder="丟一個點子…"
+          value={text}
+          rows={1}
+          maxLength={4000}
+          onChange={(e) => {
+            setText(e.target.value);
+            // iPhone（LIFF）的 Safari 不支援 field-sizing，手動讓輸入框跟著內容長高
+            e.currentTarget.style.height = "auto";
+            e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`;
+          }}
+          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); } }}
+        />
         <button className="btn btn-primary btn-sm" type="submit" disabled={!text.trim()}>存</button>
       </div>
-      {picking ? (
-        <div className="sheet-backdrop" onClick={() => setPicking(false)}>
-          <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="composer-pick" onClick={(e) => e.stopPropagation()}>
-            <h2 id="composer-pick">放到哪一場？</h2>
-            <ShowPicker data={picker} value={showId} onChange={(to) => { setShowId(to); setPicking(false); }} />
-          </div>
-        </div>
-      ) : null}
     </form>
   );
 }

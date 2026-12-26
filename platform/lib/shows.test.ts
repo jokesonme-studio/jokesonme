@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { guessSeries, pickableShows, type Show } from "./shows.ts";
+import { shortShowName, showTitle } from "./show-name.ts";
 
 const s = (name: string, date: string | null, o: Partial<Show> = {}): Show => ({
-  id: name, name, type: "other", kind: "performance", series: null, performanceDate: date, status: "active", defaultExcludedMembers: null, ...o,
+  id: name, name, type: "other", kind: "performance", series: null, performanceDate: date, status: "active", defaultExcludedMembers: null, startTime: null, venue: null, stage: null, ...o,
 });
 const names = (l: Show[]) => l.map((x) => x.name);
 
@@ -41,4 +42,12 @@ test("類別推測（只給畫面用）：現代問題維修中心、專場、�
   assert.equal(guessSeries({ name: "2026 又兔了喜劇專場", type: "other" }), "專場");
   assert.equal(guessSeries({ name: "《直球》", type: "special" }), "專場");
   assert.equal(guessSeries({ name: "看我笑話｜第 2 季 11 月號", type: "monthly" }), "看我笑話");
+});
+
+test("名稱去掉系列；維修中心的短名留著系列，避免和看我笑話同月號混淆", () => {
+  assert.equal(showTitle("看我笑話｜第 3 季 3 月號"), "第 3 季 3 月號");
+  assert.equal(showTitle("現代問題維修中心｜ SP 特別篇"), "SP 特別篇");
+  assert.equal(showTitle("向上管理"), "向上管理");
+  assert.equal(shortShowName("看我笑話｜第 3 季 3 月號"), "第 3 季 3 月號");
+  assert.equal(shortShowName("現代問題維修中心｜第 2 季 3 月號"), "維修中心 第 2 季 3 月號");
 });

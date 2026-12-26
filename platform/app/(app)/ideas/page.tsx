@@ -12,6 +12,7 @@ import { listPerformances, pickableShows, seriesOf, toPickerData } from "@/lib/s
 import { listUsers, nameMap } from "@/lib/todos";
 import { todayInTaipei } from "@/lib/dates";
 import { displayName } from "@/lib/auth/users";
+import AddButton from "@/components/add-button";
 import TopBar from "@/components/top-bar";
 import NotesBoard, { type NoteCardItem } from "@/components/notes-board";
 
@@ -40,6 +41,7 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
   }
   const today = todayInTaipei();
   const names = nameMap(users);
+  const members = new Map(users.map((u) => [u.id, u.member_name]));
   const showNames = new Map(shows.map((s) => [s.id, s.name]));
   const showsById = new Map(shows.map((s) => [s.id, s]));
   const showMetaById = Object.fromEntries(
@@ -61,6 +63,8 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
       id: i.id,
       text: i.text,
       author: names.get(i.authorUserId ?? "") ?? "成員",
+      member: members.get(i.authorUserId ?? "") ?? null,
+      mine: i.authorUserId === me.id,
       createdAt: i.source?.sentAt ?? i.createdAt,
       updatedAt: i.updatedAt,
       showId: i.showId,
@@ -87,12 +91,12 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
   return (
     <main className="page">
       <TopBar
-        me={me}
         title="筆記"
         actions={
-          <Link href="/ideas/venue-availability" className="btn btn-ghost btn-sm">
-            2027 場地檔期
-          </Link>
+          <>
+            <Link href="/ideas/venue-availability" className="btn btn-ghost btn-sm">場地檔期</Link>
+            {params.archived ? null : <AddButton label="寫一則" href="/ideas?new=1" inPage />}
+          </>
         }
       />
       <NotesBoard
@@ -114,6 +118,8 @@ export default async function IdeasPage({ searchParams }: PageProps<"/ideas">) {
         composerShowId={composerShowId}
         composerCategory={composerCategory}
         me={displayName(me)}
+        open={params.open}
+        meMember={me.member_name}
         meId={me.id}
       />
     </main>

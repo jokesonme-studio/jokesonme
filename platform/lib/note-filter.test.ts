@@ -41,7 +41,7 @@ import {
 import type { Show } from "./shows.ts";
 
 const show = (id: string, name: string, o: Partial<Show> = {}): Show => ({
-  id, name, type: "monthly", kind: "performance", series: null, performanceDate: null, status: "active", defaultExcludedMembers: null, ...o,
+  id, name, type: "monthly", kind: "performance", series: null, performanceDate: null, status: "active", defaultExcludedMembers: null, startTime: null, venue: null, stage: null, ...o,
 });
 const NOV = show("s-nov", "第 2 季 11 月號", { series: "看我笑話", performanceDate: "2026-11-20" });
 const FIX = show("s-fix", "現代問題維修中心 3", { type: "other", performanceDate: "2026-12-05" }); // 沒設類別 → 依名稱推測
@@ -392,4 +392,11 @@ test("場次標籤：日期＋短名，拿掉【假資料】與開頭的「看�
   assert.equal(showTagLabel("【假資料】跨年專場", "2026-12-31"), "12/31 跨年專場");
   assert.equal(showTagLabel("看我笑話", "2027-01-04"), "1/4 看我笑話");
   assert.equal(showTagLabel("現代問題維修中心 3", null), "現代問題維修中心 3");
+});
+
+test("網址 note=<id> 與 new=1：交代要打開什麼，不會被當成看不懂的參數導走", () => {
+  assert.deepEqual([normalizeIdeasParams({ note: "n1" }).open, normalizeIdeasParams({ note: "n1" }).redirectTo], ["n1", null]);
+  assert.deepEqual([normalizeIdeasParams({ new: "1", archived: undefined }).open, normalizeIdeasParams({ new: "1" }).redirectTo], ["new", null]);
+  assert.equal(normalizeIdeasParams({}).open, null);
+  assert.equal(normalizeIdeasParams({ foo: "1" }).redirectTo, "/ideas");
 });

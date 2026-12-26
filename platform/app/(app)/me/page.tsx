@@ -1,5 +1,6 @@
 import Link from "next/link";
 import TopBar from "@/components/top-bar";
+import { Character } from "@/components/character";
 import { IconChevron } from "@/components/icons";
 import { getCurrentUser } from "@/lib/auth/current";
 import { displayName } from "@/lib/auth/users";
@@ -18,7 +19,7 @@ export default async function MePage() {
   const devices = canLink ? await listLinkedDevices(me.id) : [];
   return (
     <main className="page">
-      <TopBar me={me} title={displayName(me)} sub={<>{ROLE_LABEL[me.role]}・LINE：{me.display_name}</>} />
+      <TopBar title={<span className="me-title"><Character member={me.member_name} />{displayName(me)}</span>} sub={<>{ROLE_LABEL[me.role]}・LINE：{me.display_name}</>} />
       <div className="content">
         {me.role === "admin" ? (
           <>
@@ -30,7 +31,7 @@ export default async function MePage() {
         ) : null}
         {canLink ? <ClaudeLink devices={devices} /> : null}
         <form action="/api/auth/logout" method="post">
-          <button className="btn btn-ghost btn-block" type="submit">登出</button>
+          <button className="btn btn-ghost" type="submit">登出</button>
         </form>
       </div>
     </main>

@@ -2,6 +2,7 @@
 // 財務總覽最下方的「射程範圍帳戶」（spec: account-reconciliation）。
 // 最後更新：2026-12-25　誰幫忙的：Cub／Claude Code（Claude Opus 5.6）
 // 修改摘要：新增。兩邊各有多少錢、輸入銀行餘額看差額、標記還沒進出帳戶的收支。輸入的餘額只在畫面上比對，不儲存。
+import { flowClass, money, signedMoney } from "@/lib/finance/format";
 import { useState, useTransition } from "react";
 import { setCashPending } from "@/app/(app)/finance/actions";
 import { formatMonthDay } from "@/lib/dates";
@@ -9,7 +10,6 @@ import { POOL_LABEL, type AccountSplit, type Pool } from "@/lib/finance/account"
 
 export type AccountRow = { id: string; pool: Pool; date: string; showName: string; category: string; notes: string; amount: number; future: boolean };
 
-const money = (n: number) => `${n < 0 ? "−" : ""}$${Math.abs(Math.round(n)).toLocaleString()}`;
 
 function parts(split: AccountSplit, pool: Pool): [string, number][] {
   const p = split[pool];
@@ -52,7 +52,7 @@ export default function AccountReconciliation({ split, pending, candidates }: { 
         <b>{r.notes || r.category}</b>
         <span>{formatMonthDay(r.date)}・{r.showName}・{POOL_LABEL[r.pool]}</span>
       </div>
-      <span className={`amount ${r.amount >= 0 ? "pos" : "neg"}`}>{money(r.amount)}</span>
+      <span className={flowClass(r.amount)}>{signedMoney(r.amount)}</span>
       {r.future ? <span className="tag">日期還沒到</span> : <button className="btn btn-ghost btn-sm" type="button" disabled={busy} onClick={() => mark(r.id, !on)}>
         {on ? (r.amount >= 0 ? "已入帳" : "已付款") : r.amount >= 0 ? "還沒入帳" : "還沒付款"}
       </button>}
@@ -61,7 +61,7 @@ export default function AccountReconciliation({ split, pending, candidates }: { 
 
   return (
     <section id="account">
-      <div className="section"><h2>射程範圍帳戶</h2><span>到今天為止，不分年度</span></div>
+      <div className="section explain"><h2>射程範圍帳戶</h2><span>到今天為止，不分年度</span></div>
       <div className="acct-pools">
         {(["studio", "duo"] as const).map((pool) => (
           <div key={pool} className="acct-pool">

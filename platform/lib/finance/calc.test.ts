@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   categoryShares, categoryTotals, commonFund, defaultSettlementYear, deriveSettleStatus, groupKey, incomeComposition, inYear, lastPayoutByMember, memberEarnings, MEMBERS, monthlyTrend,
-  normalizeExcluded, priorYearsUnpaid, roundPreservingSum, settlementYearOf, showPnlById, showSplit, taxReservesForShow, taxReserveSummary, yearsOf, yearSummary, type Ledger, type Tx,
+  myMoney, normalizeExcluded, priorYearsUnpaid, roundPreservingSum, settlementYearOf, showPnlById, showSplit, taxReservesForShow, taxReserveSummary, yearsOf, yearSummary, type Ledger, type Tx,
 } from "./calc.ts";
 
 let seq = 0;
@@ -308,4 +308,22 @@ test("上次出款：每位成員最近一筆正數結算的日期；負數校�
   assert.deepEqual(lastPayoutByMember(settlements), { 柏文: "2026-11-10", 巧達: "2027-01-10" });
   assert.equal(lastPayoutByMember(settlements)["傑哥"], undefined);
   assert.deepEqual(lastPayoutByMember([]), {});
+});
+
+test("我的錢：跟成員分潤表同一位成員的數字一樣；以前年度沒領的另外列；不是八位成員就沒有", () => {
+  const rows = [tx({ amount: 10000, date: "2026-06-01" }), tx({ amount: 20000, date: "2027-06-01" }), tx({ amount: -300, date: "2027-07-01", advancedBy: "柏文" })];
+  const settlements = [led("柏文", 400, "2026-12-10"), led("柏文", 500, "2027-08-10")];
+  const years = ["2027", "2026"];
+  const mine = myMoney(rows, settlements, [led("柏文", 100, "2027-08-01")], years, "2027", "柏文")!;
+  const row = memberEarnings(rows, settlements, [led("柏文", 100, "2027-08-01")], "2027").find((m) => m.name === "柏文")!;
+  assert.deepEqual([mine.earned, mine.received, mine.unpaid, mine.advance], [row.annualNet, 500, row.annualNet - 500, 200]);
+  assert.deepEqual(mine.prior, [{ year: "2026", amount: 600 }]);
+  assert.equal(mine.owed, row.annualNet - 500 + 600);
+  // 跨年（支出先扣 20% 共同基金的部分，8 人均分）：1 月先有支出、還沒有收入，去年 12 月的份還沒領 → 大數字仍是去年那筆，今年的負數不拿來抵
+  const jan = myMoney([rows[0], tx({ amount: -800, date: "2027-01-02" })], [], [], years, "2027", "柏文")!;
+  assert.deepEqual([jan.earned, jan.unpaid, jan.owed, jan.prior], [-80, -80, 1000, [{ year: "2026", amount: 1000 }]]);
+  assert.equal(mine.lastPayout, "2027-08-10");
+  assert.deepEqual(myMoney(rows, settlements, [], years, "2026", "柏文")!.prior, []);
+  assert.equal(myMoney(rows, settlements, [], years, "2027", "開發管理員"), null);
+  assert.equal(myMoney(rows, settlements, [], years, "2027", null), null);
 });

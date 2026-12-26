@@ -1,10 +1,11 @@
 "use client";
-// 財務總覽右下角的「＋」（change finance-overview-quick-add）：先選這筆記在哪個專案（演出或非演出科目），
+// 財務總覽頁首的「新增收支」（change finance-overview-quick-add）：先選這筆記在哪個專案（演出或非演出科目），
 // 再打開演出詳細頁同一個新增收支面板（TxSheet）。存檔走 saveTransaction，伺服器 revalidate 後總覽數字跟著更新。
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { saveTransaction, type ActionResult } from "@/app/(app)/finance/actions";
 import ShowPicker from "@/components/show-picker";
 import { TxSheet } from "@/components/tx-board";
+import { Figure } from "@/components/character";
 import { IconPlus } from "@/components/icons";
 import type { PickerData } from "@/lib/shows";
 
@@ -17,6 +18,11 @@ export default function FinanceQuickAdd(props: {
   const [step, setStep] = useState<"pick" | Target | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
+  useEffect(() => {
+    if (!msg) return;
+    const t = setTimeout(() => setMsg(null), msg.ok ? 3200 : 8000);
+    return () => clearTimeout(t);
+  }, [msg]);
   const performances = [...(props.picker.next ? [props.picker.next] : []), ...props.picker.upcoming, ...props.picker.more];
   const choose = (id: string | null) => {
     const t = performances.find((s) => s.id === id) ?? props.ledgers.find((s) => s.id === id);
@@ -25,8 +31,8 @@ export default function FinanceQuickAdd(props: {
 
   return (
     <>
-      {msg ? <div className="notice" role="status">{msg.text}</div> : null}
-      <button className="fab" type="button" aria-label="新增收支" disabled={pending} onClick={() => { setMsg(null); setStep("pick"); }}><IconPlus /></button>
+      <div role="status" aria-live="polite">{msg ? <div className="toast"><Figure shape="jelly" tone="orange" mood={msg.ok ? "laugh" : "worry"} />{msg.text}</div> : null}</div>
+      <button className="btn btn-orange add-btn" type="button" aria-label="新增收支" disabled={pending} onClick={() => { setMsg(null); setStep("pick"); }}><IconPlus /><span>新增收支</span></button>
 
       {step === "pick" ? (
         <div className="sheet-backdrop" onClick={() => setStep(null)}>
@@ -66,7 +72,7 @@ export default function FinanceQuickAdd(props: {
             const target = step;
             setStep(null);
             start(async () => {
-              const r = await saveTransaction(fd).catch((): ActionResult => ({ ok: false, error: "剛剛的收支沒有存成功，請再按一次＋重新填寫" }));
+              const r = await saveTransaction(fd).catch((): ActionResult => ({ ok: false, error: "剛剛的收支沒有存成功，請再按一次「新增收支」重新填寫" }));
               setMsg(r.ok ? { ok: true, text: `已新增到「${target.name}」` } : { ok: false, text: r.error });
             });
           }}

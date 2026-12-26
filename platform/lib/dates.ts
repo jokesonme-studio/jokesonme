@@ -21,6 +21,12 @@ export function formatDueLabel(iso: string): string {
   return `${formatMonthDay(iso)}前`;
 }
 
+/** 待辦的截止標籤：一律寫日期；還沒做完又過期的，再加晚了幾天。2026-12-21（今天 12/26）→ 「12/21（一）前・晚了 5 天」 */
+export function formatDueStatus(iso: string, today: string, done: boolean): string {
+  const late = done ? 0 : Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${iso}T00:00:00Z`)) / 86400000);
+  return late > 0 ? `${formatDueLabel(iso)}・晚了 ${late} 天` : formatDueLabel(iso);
+}
+
 /** 台北時間的今天（YYYY-MM-DD），排程判斷「今天」一律用這個。 */
 export function todayInTaipei(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(now);
@@ -54,4 +60,11 @@ export function dueUrgency(dueDate: string | null, today: string, done: boolean)
   if (dueDate < today) return "overdue";
   const soonLimit = new Date(Date.parse(`${today}T00:00:00Z`) + 3 * 86400000).toISOString().slice(0, 10);
   return dueDate <= soonLimit ? "soon" : "later";
+}
+
+/** 真的存在的日期（YYYY-MM-DD）；2027-02-30 這種瀏覽器會自動進位的日期不算。 */
+export function isRealDate(v: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const t = Date.parse(`${v}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v;
 }

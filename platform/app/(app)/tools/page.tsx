@@ -12,7 +12,7 @@ export default async function ToolsPage() {
   const { sections, tools } = await listToolbox(`user:${me.id}`);
   return (
     <main className="page">
-      <TopBar me={me} title="工具箱" sub="看我笑話的小工具，點卡片在新分頁打開" />
+      <TopBar title="工具" section="tools" path="/tools" />
       <div className="content">
         <ToolsBoard sections={sections} tools={tools} />
       </div>

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAction } from "@/lib/auth/current";
 import { db } from "@/lib/supabase";
+import { createTodo as insertTodo, setTodoDone } from "@/lib/todos";
 
 function str(fd: FormData, key: string): string {
   const v = fd.get(key);
@@ -16,11 +17,7 @@ export async function toggleDone(fd: FormData) {
   const me = await requireAction("todos");
   const id = str(fd, "id");
   const done = str(fd, "done") === "1";
-  const { error } = await db(`user:${me.id}`)
-    .from("todos")
-    .update(done ? { done_at: null, done_by: null } : { done_at: new Date().toISOString(), done_by: me.id })
-    .eq("id", id);
-  if (error) throw new Error(error.message);
+  await setTodoDone(`user:${me.id}`, id, !done, me.id);
   revalidatePath("/todos");
 }
 
@@ -54,13 +51,10 @@ export async function createTodo(fd: FormData) {
   const me = await requireAction("todos");
   const title = str(fd, "title");
   if (!title) throw new Error("title required");
-  const { data, error } = await db(`user:${me.id}`)
-    .from("todos")
-    .insert({ title, due_date: dateOrNull(str(fd, "due_date")), show_id: str(fd, "show_id") || null, source: "manual", created_by: me.id })
-    .select("id")
-    .single();
-  if (error || !data) throw new Error(error?.message ?? "create failed");
-  await setAssignees(me.id, data.id, fd.getAll("assignees").filter((v): v is string => typeof v === "string" && v !== ""));
+  await insertTodo(`user:${me.id}`, {
+    title, dueDate: dateOrNull(str(fd, "due_date")), showId: str(fd, "show_id") || null, createdBy: me.id,
+    assignees: [...new Set(fd.getAll("assignees").filter((v): v is string => typeof v === "string" && v !== ""))],
+  });
   revalidatePath("/todos");
 }
 

@@ -1,86 +1,49 @@
-// 最後更新：2026-12-21
-// 誰幫忙的：Claude Code（Claude Opus 5.5）
-// 修改摘要：新增 YouTube 頻道影片排程頁：重點摘要卡、篩選切換（?f=）、14 週每週三上片排程清單、3/17 空窗期補片方案、資料來源說明。
-import Link from "next/link";
+// 上片規劃（spec workspace-grouping「Upload plan shows which video goes out on which day」）：先說下一支，再照月份列每週哪天上哪支片。
+// 內容寫在 lib/youtube-schedule.ts，首頁、月曆、演出頁讀同一份。
 import { requirePage } from "@/lib/auth/current";
-import {
-  GAP_OPTIONS, SCHEDULE_FILTERS, SCHEDULE_PRINCIPLE, SCHEDULE_SOURCE, SCHEDULE_SUMMARY,
-  parseScheduleFilter, scheduleByFilter, scheduleCounts, type ScheduleWeek,
-} from "@/lib/youtube-schedule";
+import { GAP_OPTIONS, nextUpload, SCHEDULE_PRINCIPLE, SCHEDULE_SOURCE, scheduleByMonth, uploadStatus, YOUTUBE_SCHEDULE } from "@/lib/youtube-schedule";
+import { formatMonthDay, todayInTaipei } from "@/lib/dates";
+import Bubble from "@/components/bubble";
+import { CaptureButton } from "@/components/capture";
+import { Face } from "@/components/character";
 import TopBar from "@/components/top-bar";
+import UploadRow from "@/components/upload-row";
 
-// YouTube 頻道影片排程（/youtube-schedule）：靜態內容，不讀資料庫。權限比照商演合作，沿用 planning 區域。
-// 篩選用網址參數 ?f=（all／scheduled／upcoming／gap），伺服器端直接渲染，不需要 client 元件。
-export default async function YoutubeSchedulePage({ searchParams }: PageProps<"/youtube-schedule">) {
-  const me = await requirePage("planning", "/youtube-schedule");
-  const sp = await searchParams;
-  const filter = parseScheduleFilter(sp.f);
-  const counts = scheduleCounts();
-  const weeks = scheduleByFilter(filter);
-
+export default async function UploadPlanPage() {
+  await requirePage("planning", "/youtube-schedule");
+  const today = todayInTaipei();
+  const next = nextUpload(today);
+  const gaps = YOUTUBE_SCHEDULE.filter((w) => uploadStatus(w, today) === "缺片" && w.date >= today);
   return (
     <main className="page">
-      <TopBar me={me} title="YouTube 頻道影片排程" sub={`每週三上片，共 ${counts.all} 週（2026/12/23～2027/03/24）`} />
-      <div className="content">
-        <div className="yt-summary">
-          {SCHEDULE_SUMMARY.map((c) => (
-            <div key={c.key} className={`card yt-sum${c.tone ? ` ${c.tone}` : ""}`}>
-              <span className="yt-sum-label">{c.label}</span>
-              <b className="yt-sum-value">{c.value}</b>
-              <span className="yt-sum-sub">{c.sub}</span>
+      <TopBar title="行程" section="calendar" path="/youtube-schedule" />
+      <div className="plan-grid">
+        <div className="col">
+          <Bubble tone="blue" className="lead">
+            <div className="tile-head flat">
+              {next ? <div><p>下一支 <b>{formatMonthDay(next.date)}</b></p><h2>{next.title}</h2><p className="dim">{next.series}・{uploadStatus(next, today)}</p></div>
+                : <div><h2>排程用完了</h2><p className="dim">還沒排新的片</p></div>}
+              <Face mood={next ? "wow" : "sleep"} />
             </div>
-          ))}
+          </Bubble>
+          {gaps.length ? (
+            <section className="tile t-orange plan-gap">
+              <div className="tile-head"><div><h2>{gaps.map((g) => formatMonthDay(g.date)).join("、")} 還缺一支</h2><p className="dim">可以拿這些來補</p></div><Face mood="worry" /></div>
+              <ul className="rows">{GAP_OPTIONS.map((o) => <li key={o.no}><span className="row-main"><b>{o.title}</b><small>{o.detail}</small></span></li>)}</ul>
+              <CaptureButton className="btn btn-primary btn-sm" kind="note">想別的</CaptureButton>
+            </section>
+          ) : null}
         </div>
-
-        <div className="section"><h2>14 週每週三上片排程</h2><span>{weeks.length} 筆</span></div>
-        <nav className="filter-chips" aria-label="篩選">
-          {SCHEDULE_FILTERS.map((f) => (
-            <Link
-              key={f.key}
-              href={f.key === "all" ? "/youtube-schedule" : `/youtube-schedule?f=${f.key}`}
-              className={f.key === filter ? "on" : undefined}
-              aria-current={f.key === filter ? "true" : undefined}
-              scroll={false}
-            >
-              {f.label}（{counts[f.key]}）
-            </Link>
+        <div className="col plan-list">
+          {scheduleByMonth().map(({ month, weeks }) => (
+            <section key={month} className="tile">
+              <h2>{month.slice(0, 4)} 年 {Number(month.slice(5))} 月</h2>
+              <ul className="rows">{weeks.map((w) => <UploadRow key={w.date} w={w} status={uploadStatus(w, today)} detail />)}</ul>
+            </section>
           ))}
-        </nav>
-
-        <ol className="yt-list">
-          {weeks.map((w) => <WeekRow key={w.no} w={w} />)}
-        </ol>
-
-        <section id="gap-options" className="deal-anchor">
-          <div className="section"><h2>3/17 空窗期補片方案</h2><span>{GAP_OPTIONS.length} 個方案</span></div>
-          <div className="card">
-            <ol className="deal-list">
-              {GAP_OPTIONS.map((o) => <li key={o.no}><b>{o.title}</b>：{o.detail}</li>)}
-            </ol>
-          </div>
-        </section>
-
-        <p className="yt-source">
-          資料來源：{SCHEDULE_SOURCE}。<br />原則：{SCHEDULE_PRINCIPLE}
-        </p>
+          <p className="fine">{SCHEDULE_PRINCIPLE}資料來源：{SCHEDULE_SOURCE}。</p>
+        </div>
       </div>
     </main>
-  );
-}
-
-function WeekRow({ w }: { w: ScheduleWeek }) {
-  return (
-    <li className={`card yt-row${w.highlight ? ` ${w.highlight}` : ""}`}>
-      <div className="yt-row-head">
-        <span className="yt-no">{w.no}</span>
-        <b className="yt-date">{w.dateLabel}</b>
-        <span className={`yt-status ${w.tone}`}>{w.status}</span>
-        {w.highlight === "focus" ? <span className="yt-flag">焦點</span> : null}
-        {w.highlight === "gap" ? <span className="yt-flag gap">空窗</span> : null}
-      </div>
-      <p className="yt-title">{w.title}</p>
-      <div className="meta"><span className="tag">{w.series}</span></div>
-      <p className="deal-line"><b>備註</b>{w.note}</p>
-    </li>
   );
 }

@@ -1,4 +1,5 @@
 import { db, type Actor } from "./supabase.ts";
+import { isStoredStage, type StoredStage } from "./show-stage.ts";
 
 export type ShowType = "monthly" | "special" | "other";
 export type ShowKind = "performance" | "ledger";
@@ -8,6 +9,8 @@ export type Show = {
   id: string; name: string; type: ShowType; kind: ShowKind; series: ShowSeries | null; performanceDate: string | null; status: string;
   /** 財務：預設不分配的成員；null = 未設定（匯入時依既有票房列／名稱推測）。 */
   defaultExcludedMembers: string[] | null;
+  /** 0024：開演時間（HH:MM）、場地、籌備階段；沒填就是 null。 */
+  startTime: string | null; venue: string | null; stage: StoredStage | null;
 };
 
 export const SHOW_TYPE_LABEL: Record<ShowType, string> = { monthly: "月號", special: "專場", other: "其他" };
@@ -24,15 +27,17 @@ export const seriesOf = (show: Pick<Show, "name" | "type" | "series">): ShowSeri
 // performance_date rule (2026-11-03, Jesse): a show with several sessions stores the
 // LATEST session date (e.g. 直球 5/23+5/30 → 05-30), because finance timing (settlements,
 // day-after tech fees) follows the last session. Exact start time lives in program_start_time.
-type Row = { id: string; name: string; type: ShowType; kind: ShowKind; series: ShowSeries | null; performance_date: string | null; status: string; default_excluded_members: string[] | null };
-const COLUMNS = "id, name, type, kind, series, performance_date, status, default_excluded_members";
+type Row = { id: string; name: string; type: ShowType; kind: ShowKind; series: ShowSeries | null; performance_date: string | null; status: string; default_excluded_members: string[] | null; start_time: string | null; venue: string | null; stage: string | null };
+const COLUMNS = "id, name, type, kind, series, performance_date, status, default_excluded_members, start_time, venue, stage";
 
 function toShow(r: Row): Show {
-  return { id: r.id, name: r.name, type: r.type, kind: r.kind, series: r.series ?? null, performanceDate: r.performance_date, status: r.status, defaultExcludedMembers: r.default_excluded_members ?? null };
+  return { id: r.id, name: r.name, type: r.type, kind: r.kind, series: r.series ?? null, performanceDate: r.performance_date, status: r.status, defaultExcludedMembers: r.default_excluded_members ?? null,
+    startTime: r.start_time?.slice(0, 5) ?? null, venue: r.venue ?? null, stage: isStoredStage(r.stage) ? r.stage : null };
 }
 
 /** 財務用：單一專案。 */
 export async function getShow(actor: Actor, id: string): Promise<Show | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null; // 網址打錯：當作找不到，不是系統錯誤
   const { data, error } = await db(actor).from("shows").select(COLUMNS).eq("id", id).maybeSingle<Row>();
   if (error) throw new Error(`get show: ${error.message}`);
   return data ? toShow(data) : null;

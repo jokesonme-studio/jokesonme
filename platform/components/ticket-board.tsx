@@ -1,6 +1,7 @@
 "use client";
 // 開發頁的互動層（spec dev-tickets）：卡片列表、票頁（輪到誰、按鈕、描述、歷史、開工指令）、發布與編輯表單。
 // 按鈕只顯示伺服器算好的 allowedActions；送出後伺服器會再判斷一次，失敗原因用中文顯示。
+import Empty from "@/components/empty";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -8,10 +9,16 @@ import { actOnTicket, createTicket, type TicketResult } from "@/app/(app)/ticket
 import { ACTION_LABEL, CATEGORIES, CATEGORY_LABEL, DESCRIPTION_TEMPLATE, STATUS_LABEL, ticketLabel, TITLE_MAX, type TicketAction } from "@/lib/tickets/flow";
 import type { TicketEvent, TicketView } from "@/lib/tickets/data";
 import { formatTaipeiDateTime } from "@/lib/dates";
-import { IconPlus } from "@/components/icons";
+import { useAddButton } from "@/components/add-button";
+import { Face } from "@/components/character";
 
 type Detail = { ticket: TicketView; events: TicketEvent[]; actions: TicketAction[]; next: string; kickoff: string | null };
 
+const COLUMNS = [
+  { status: "open", tone: "", mood: "wow" },
+  { status: "in_progress", tone: "t-orange", mood: "happy" },
+  { status: "review", tone: "t-blue", mood: "laugh" },
+] as const;
 const NEEDS_NOTE: TicketAction[] = ["reject", "wontfix"];
 const EVENT_LABEL: Record<TicketEvent["action"], string> = { create: "開票", ...ACTION_LABEL };
 // 主要按鈕（橘色）：輪到這個人的那一步
@@ -27,35 +34,51 @@ export default function TicketBoard(props: {
   detail: Detail | null;
   listHref: string;
   emptyText: string;
+  closed: boolean;
   initialNew: boolean;
 }) {
   const router = useRouter();
   const [creating, setCreating] = useState(props.initialNew);
   const name = (id: string | null) => (id ? (props.names[id] ?? "成員") : "");
+  const [error, setError] = useState<string | null>(null);
+  const [claiming, startClaim] = useTransition();
+  useAddButton(() => setCreating(true));
+  const claim = (t: TicketView) => {
+    setError(null);
+    startClaim(async () => {
+      const f = new FormData();
+      f.set("id", t.id);
+      f.set("action", "claim");
+      const r = await actOnTicket(f).catch((): TicketResult => ({ ok: false, error: "沒有存成功，請再試一次" }));
+      if (r.ok) router.refresh(); else setError(r.error);
+    });
+  };
+  const row = (t: TicketView) => (
+    <li key={t.id}>
+      <Link className="row-main" href={withT(props.listHref, t.number)} scroll={false}>
+        <b>{t.title}</b>
+        <small>{ticketLabel(t.number)}・{CATEGORY_LABEL[t.category]}・{t.ownerId ? `${name(t.ownerId)} 做` : `${name(t.reporterId)} 開`}{props.closed ? `・${STATUS_LABEL[t.status]}` : ""}</small>
+      </Link>
+      {t.status === "open" ? <button type="button" className="btn btn-primary btn-sm" disabled={claiming} aria-label={`認領 ${ticketLabel(t.number)}：${t.title}`} onClick={() => claim(t)}>我來</button> : null}
+    </li>
+  );
 
   return (
     <>
-      {props.tickets.length === 0 ? (
-        <p className="empty">{props.emptyText}</p>
-      ) : (
-        props.tickets.map((t) => (
-          <Link key={t.id} className="card row tk-card" href={withT(props.listHref, t.number)} scroll={false}>
-            <span className="row-main">
-              <span className="title">
-                <span className="tk-no">{ticketLabel(t.number)}</span> {t.title}
-              </span>
-              <span className="meta">
-                <span className={`tag tk-status tk-${t.status}`}>{STATUS_LABEL[t.status]}</span>
-                <span className="tag">{CATEGORY_LABEL[t.category]}</span>
-                <span>{name(t.reporterId)} 開</span>
-                {t.ownerId ? <span>{name(t.ownerId)} 做</span> : <span className="tag free">沒人認領</span>}
-              </span>
-            </span>
-          </Link>
-        ))
+      {error ? <div className="notice bad" role="alert">{error}</div> : null}
+      {props.tickets.length === 0 ? <div className="tile"><Empty>{props.emptyText}</Empty></div> : props.closed ? <section className="tile"><ul className="rows">{props.tickets.map(row)}</ul></section> : (
+        <div className="kanban">
+          {COLUMNS.map((c) => {
+            const list = props.tickets.filter((t) => t.status === c.status);
+            return (
+              <section key={c.status} className={`tile ${c.tone}`} aria-labelledby={`tk-${c.status}`}>
+                <div className="tile-head"><h2 id={`tk-${c.status}`}>{STATUS_LABEL[c.status]}（{list.length}）</h2><Face mood={list.length ? c.mood : "sleep"} /></div>
+                {list.length ? <ul className="rows">{list.map(row)}</ul> : <p className="dim">目前沒有</p>}
+              </section>
+            );
+          })}
+        </div>
       )}
-
-      <button className="fab" type="button" aria-label="開一張票" onClick={() => setCreating(true)}><IconPlus /></button>
 
       {creating ? (
         <TicketForm

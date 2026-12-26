@@ -1,5 +1,7 @@
 "use client";
 // 待確認佇列的互動：每演出一張卡（可展開逐列），核准整卡或勾選的列；改派演出／分類；略過；人工標為已入帳。
+import Empty from "@/components/empty";
+import { flowClass, money, signedMoney } from "@/lib/finance/format";
 import { useState, useTransition } from "react";
 import { approveInbox, markInboxHistorical, reassignInbox, skipInbox, unskipInbox, type ActionResult } from "@/app/(app)/finance/actions";
 import { formatMonthDay, todayInTaipei } from "@/lib/dates";
@@ -17,7 +19,6 @@ export type InboxGroupView = {
 };
 type ShowOpt = { id: string; name: string; performanceDate: string | null; kind: string };
 
-const money = (n: number) => `${n < 0 ? "−" : ""}$${Math.abs(Math.round(n)).toLocaleString()}`;
 const LINE_TYPE: Record<string, string> = { ticket: "票", membership: "會員", merch: "周邊", adjustment: "調整", other: "其他" };
 
 export default function OenInbox(props: {
@@ -38,7 +39,7 @@ export default function OenInbox(props: {
   return (
     <>
       {msg ? <div className={`notice${msg.ok ? "" : " bad"}`} role="status">{msg.text}</div> : null}
-      {total === 0 ? <p className="empty">目前沒有待確認的 Oen 明細。下次 Oen 金流進明細後會出現在這裡。</p> : null}
+      {total === 0 ? <Empty>目前沒有待確認的 Oen 明細。下次 Oen 金流進明細後會出現在這裡。</Empty> : null}
       {props.groups.map((g) => (
         <InboxCard key={g.showId ?? "none"} g={g} shows={props.shows} members={props.members} incomeCategories={props.incomeCategories} run={run} pending={pending} />
       ))}
@@ -79,29 +80,29 @@ function InboxCard({ g, shows, members, incomeCategories, run, pending }: {
     <section className="inbox-card">
       <div className="section">
         <h2>{g.show ? g.show.name : "對不到演出"}</h2>
-        <span>{g.totals.lines} 列・{g.totals.qty} 張</span>
+        <span>{g.totals.lines} 筆・{g.totals.qty} 張票</span>
       </div>
       <div className="inbox-sum">
-        <div><small>收取</small><b>{money(g.totals.gross)}</b></div>
+        <div><small>收取</small><b>{signedMoney(g.totals.gross)}</b></div>
         <div><small>手續費</small><b>{money(-g.totals.fee)}</b></div>
         <div><small>退款</small><b>{money(-g.totals.refund)}</b></div>
-        <div><small>淨額</small><b>{money(g.totals.net)}</b></div>
+        <div><small>淨額</small><b>{signedMoney(g.totals.net)}</b></div>
       </div>
       <div className="meta inbox-flags">
         {g.show ? <span>參與成員：<b>{g.show.included.length === members.length ? "全員" : g.show.included.join("、")}</b>（{g.show.sourceLabel}）</span> : <span>請先改派到正確的演出</span>}
         {g.show?.needsReview ? <span className="badge unsettled">專場尚未設定參與成員</span> : null}
         {g.unpaid ? <span className="badge partial">未撥款 {g.unpaid}</span> : null}
         {g.noCashflow ? <span className="badge partial">無金流 {g.noCashflow}</span> : null}
-        {g.guessed ? <span className="badge partial">推測對應 {g.guessed}</span> : null}
+        {g.guessed ? <span className="badge partial">系統猜的 {g.guessed} 筆</span> : null}
         {g.nonSuccess ? <span className="badge unsettled">狀態非成功 {g.nonSuccess}</span> : null}
       </div>
       {warnDup ? (
         <div className="notice">
           這場帳上已有 {g.existingBoxOfficeRows} 筆票房／周邊／會員列，合計 <b>{money(g.existingBoxOffice)}</b>；這裡待確認淨額 <b>{money(g.totals.net)}</b>。
-          未撥款與無金流列是否早已入帳尚待 Jesse 確認，核准前請先比對，避免重複。
+          未撥款與無金流的是否早已入帳尚待 Jesse 確認，核准前請先比對，避免重複。
         </div>
       ) : null}
-      <button className="btn btn-ghost btn-sm" type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}>{open ? "收起逐列" : `展開逐列（${g.lines.length}）`}</button>
+      <button className="btn btn-ghost btn-sm" type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}>{open ? "收起明細" : `看明細（${g.lines.length} 筆）`}</button>
       {open ? (
         <div className="inbox-lines">
           {g.lines.map((l) => (
@@ -120,16 +121,16 @@ function InboxCard({ g, shows, members, incomeCategories, run, pending }: {
                   {l.refund ? <span>退款 {money(-l.refund)}</span> : null}
                 </span>
               </span>
-              <span className={`amount ${l.net >= 0 ? "pos" : "neg"}`}>{money(l.net)}</span>
+              <span className={flowClass(l.net)}>{signedMoney(l.net)}</span>
             </label>
           ))}
         </div>
       ) : null}
       <div className="actions">
-        {g.show ? <button className="btn btn-primary btn-sm" type="button" disabled={pending} onClick={() => setPanel("approve")}>核准{selected.size ? `勾選的 ${selected.size} 筆` : "整卡"}</button> : null}
-        <button className="btn btn-ghost btn-sm" type="button" disabled={pending} onClick={() => setPanel("reassign")}>改指派演出</button>
+        {g.show ? <button className="btn btn-primary btn-sm" type="button" disabled={pending} onClick={() => setPanel("approve")}>核准{selected.size ? `勾選的 ${selected.size} 筆` : "全部"}</button> : null}
+        <button className="btn btn-ghost btn-sm" type="button" disabled={pending} onClick={() => setPanel("reassign")}>換一場演出</button>
         <button className="btn btn-ghost btn-sm" type="button" disabled={pending} onClick={() => setPanel("skip")}>略過</button>
-        <button className="btn btn-ghost btn-sm" type="button" disabled={pending} onClick={() => setPanel("historical")}>標為早已入帳</button>
+        <button className="btn btn-ghost btn-sm" type="button" disabled={pending} onClick={() => setPanel("historical")}>標成之前記過了</button>
       </div>
 
       {panel ? (
@@ -155,7 +156,7 @@ function InboxCard({ g, shows, members, incomeCategories, run, pending }: {
             ) : null}
             {panel === "reassign" ? (
               <form onSubmit={(e) => { e.preventDefault(); const fd = withIds(new FormData(e.currentTarget)); setPanel(null); run(() => reassignInbox(fd), "已改派"); }}>
-                <h2>改指派{chosenLabel}</h2>
+                <h2>換一場演出・{chosenLabel}</h2>
                 <label className="field">
                   <span>演出／專案</span>
                   <select className="select" name="show_id" required defaultValue={g.showId ?? ""}>
@@ -187,12 +188,12 @@ function InboxCard({ g, shows, members, incomeCategories, run, pending }: {
               </form>
             ) : null}
             {panel === "historical" ? (
-              <form onSubmit={(e) => { e.preventDefault(); const fd = withIds(new FormData(e.currentTarget)); setPanel(null); run(() => markInboxHistorical(fd), "已標為早已入帳，不會建立收支"); }}>
-                <h2>標為早已入帳・{chosenLabel}</h2>
+              <form onSubmit={(e) => { e.preventDefault(); const fd = withIds(new FormData(e.currentTarget)); setPanel(null); run(() => markInboxHistorical(fd), "已標成之前記過了，不會建立收支"); }}>
+                <h2>標成之前記過了・{chosenLabel}</h2>
                 <p className="meta" style={{ marginBottom: 12 }}>只有在確認帳上已經有這些金額（例如舊匯入）時才用；不會建立任何收支列。</p>
                 <label className="field"><span>說明（選填）</span><input className="input" name="note" maxLength={200} placeholder="例：11/3 Jesse 確認 10 月已入帳" /></label>
                 <div className="actions">
-                  <button className="btn btn-primary" type="submit" disabled={pending}>標為早已入帳</button>
+                  <button className="btn btn-primary" type="submit" disabled={pending}>標成之前記過了</button>
                   <button className="btn btn-ghost" type="button" onClick={() => setPanel(null)}>取消</button>
                 </div>
               </form>

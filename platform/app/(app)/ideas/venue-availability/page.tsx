@@ -6,12 +6,12 @@ import { bookings2027 } from "@/lib/venue-availability-2027";
 
 // 2027 卡米地大廳帶狀節目訂場清單＋仿 Google 日曆的月曆，資料在 lib/venue-availability-2027.ts。
 export default async function VenueAvailabilityPage() {
-  const me = await requirePage("ideas", "/ideas/venue-availability");
+  await requirePage("ideas", "/ideas/venue-availability");
   const confirmed = bookings2027.filter((b) => b.status === "已確認").length;
 
   return (
     <main className="page venue-page">
-      <TopBar me={me} title="2027 場地檔期" back={{ href: "/ideas", label: "筆記" }} sub="卡米地大廳｜每月一場帶狀節目" />
+      <TopBar title="2027 場地檔期" back={{ href: "/ideas", label: "筆記" }} sub="卡米地大廳｜每月一場帶狀節目" />
       <div className="content">
         <section className="venue-intro">
           <p className="venue-eyebrow">2027 帶狀節目・卡米地大廳</p>

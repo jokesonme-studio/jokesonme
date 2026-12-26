@@ -5,6 +5,7 @@ import { listTicketEvents, listTickets } from "@/lib/tickets/data";
 import { ACTIVE_STATUSES, allowedActions, nextStep } from "@/lib/tickets/flow";
 import { kickoffText } from "@/lib/tickets/kickoff";
 import { mergedPrs } from "@/lib/tickets/github";
+import AddButton from "@/components/add-button";
 import TopBar from "@/components/top-bar";
 import TicketBoard from "@/components/ticket-board";
 
@@ -48,22 +49,25 @@ export default async function TicketsPage({ searchParams }: PageProps<"/tickets"
   const base = { seg: seg === "closed" ? "closed" : undefined, mine: mine ? "1" : undefined };
   return (
     <main className="page">
-      <TopBar me={me} title="開發" sub="平台要改什麼、誰在做、做完了沒" />
-      <nav className="seg-tabs" aria-label="開發頁分頁">
+      <TopBar title="工具" section="tools" path="/tickets" actions={<AddButton label="開一張票" href={q({ ...base, new: "1" })} inPage />} />
+      <div className="toolbar">
+      <nav className="seg-tabs" aria-label="開發票狀態">
         <Link className={seg === "active" ? "on" : ""} href={q({ mine: base.mine })}>進行中 <span className="count">{active.length}</span></Link>
         <Link className={seg === "closed" ? "on" : ""} href={q({ seg: "closed", mine: base.mine })}>已結案 <span className="count">{closed.length}</span></Link>
       </nav>
-      <div className="content">
         <Link className={`tk-filter${mine ? " on" : ""}`} href={q({ seg: base.seg, mine: mine ? undefined : "1" })} aria-pressed={mine}>
           {mine ? "✓ " : ""}只看我的
         </Link>
+        </div>
+      <div className="content">
         <TicketBoard
           key={`${seg}-${mine}-${selected?.id ?? ""}`}
           tickets={seg === "active" ? active : closed}
           names={names}
           detail={detail}
           listHref={q(base)}
-          emptyText={mine ? "目前沒有你開的或你認領的票。" : seg === "active" ? "目前沒有進行中的票。按右下角的＋開第一張。" : "還沒有結案的票。"}
+          emptyText={mine ? "目前沒有你開的或你認領的票。" : seg === "active" ? "目前沒有進行中的票。按上面的「開一張票」開第一張。" : "還沒有結案的票。"}
+          closed={seg === "closed"}
           initialNew={sp.new === "1"}
         />
       </div>

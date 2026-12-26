@@ -6,10 +6,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  useCallback, useEffect, useLayoutEffect, useMemo, useOptimistic, useRef, useState, useSyncExternalStore, useTransition,
+  useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useOptimistic, useRef, useState, useSyncExternalStore, useTransition,
   type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { useAddButton } from "@/components/add-button";
+import { Character } from "@/components/character";
 import { addNoteCategory, setIdeaArchived } from "@/app/(app)/ideas/actions";
 import {
   IconArchive, IconArrowLeft, IconCheck, IconChevron, IconChevronLeft, IconClose, IconEdit, IconFilter, IconGrid, IconLabel, IconList, IconMore, IconPlus, IconRestore,
@@ -57,6 +59,9 @@ export type NoteCardItem = {
   id: string;
   text: string;
   author: string;
+  /** 作者的成員名稱（畫角色用）與是不是自己寫的 */
+  member: string | null;
+  mine: boolean;
   createdAt: string;
   updatedAt: string;
   showId: string | null;
@@ -406,6 +411,9 @@ export default function NotesBoard(props: {
   /** 看笑營運與自訂分類（依建立順序），給筆記表單的分類清單用。 */
   categories: string[];
   me: string;
+  meMember: string | null;
+  /** 網址指定一進來就打開的筆記 id，或 "new" */
+  open: string | null;
   meId: string;
 }) {
   const router = useRouter();
@@ -607,6 +615,8 @@ export default function NotesBoard(props: {
           id: res.id,
           text: req.text,
           author: existing?.author ?? props.me,
+          member: existing ? existing.member : props.meMember,
+          mine: existing?.mine ?? true,
           createdAt: existing?.createdAt ?? res.createdAt,
           updatedAt: res.updatedAt,
           showId,
@@ -619,7 +629,7 @@ export default function NotesBoard(props: {
         return { ...cur, [res.id]: item };
       });
     },
-    [props.me, props.notes, props.showMetaById],
+    [props.me, props.meMember, props.notes, props.showMetaById],
   );
 
   const makeSaver = (o: { isNew: boolean; draftKey: string; id: string | null; newId?: string | null; base: string | null; server: NoteDraftValue | null; value: NoteDraftValue }) => {
@@ -859,13 +869,32 @@ export default function NotesBoard(props: {
       const n = notesRef.current.find((x) => x.id === id);
       archiveNote(
         n ?? {
-          id, text: saver.current.text, author: props.me, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+          id, text: saver.current.text, author: props.me, member: props.meMember, mine: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
           showId: null, showName: null, showDate: null, showSeries: null, category: null, viaLine: false,
         },
       );
     });
   };
 
+  // 網址帶 note=<id> 或 new=1：打開一次就把它從網址拿掉，重新整理不會再跳出來
+  const openFromUrl = useEffectEvent((what: string) => {
+    if (what === "new") return openNew();
+    const n = props.notes.find((x) => x.id === what);
+    if (n) openDetail(n);
+    else showToast("找不到這則筆記，可能已經封存了");
+  });
+  useEffect(() => {
+    if (!props.open) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("note");
+    url.searchParams.delete("new");
+    window.history.replaceState(window.history.state, "", url);
+    const what = props.open;
+    const t = setTimeout(() => openFromUrl(what), 0);
+    return () => clearTimeout(t);
+  }, [props.open]);
+  // 頁首的「寫一則」
+  useAddButton(openNew);
   // 全域快捷鍵：N 新增、/ 聚焦搜尋（輸入框裡、輸入法組字中、有彈窗開著時不作用）
   const openNewRef = useRef(openNew);
   useEffect(() => {
@@ -924,16 +953,18 @@ export default function NotesBoard(props: {
           const snippet = query.trim() ? noteHitSnippet(note.text, query) : null;
           const t = timeOf(note);
           return (
-            <article key={note.id} className={`note-card${flashId === note.id ? " flash" : ""}`} {...cardProps(note)}>
+            <article key={note.id} className={`note-card${note.mine ? " mine" : ""}${flashId === note.id ? " flash" : ""}`} {...cardProps(note)}>
               <div className="note-card-content">
                 {preview.title ? <h3 className="note-card-title"><Hl text={preview.title} query={query} /></h3> : null}
                 {preview.body ? (
                   <p className={preview.title ? "note-card-body" : "note-card-lead"}><Hl text={preview.body} query={query} /></p>
                 ) : null}
                 {snippet ? <p className="note-card-snippet"><Hl text={snippet} query={query} /></p> : null}
+                {badge ? <div className="note-card-badges">{badge}</div> : null}
               </div>
               <div className="note-card-foot">
-                {badge ? <div className="note-card-badges">{badge}</div> : null}
+                <Character member={note.member} />
+                <b>{note.author}</b>
                 <time className="note-card-time" dateTime={t} title={`${timeVerb} ${formatTaipeiDateTime(t)}`}>
                   {relativeTime(t, nowMs)}
                 </time>
@@ -949,8 +980,9 @@ export default function NotesBoard(props: {
           const badge = renderBadge(note, inShowGroup);
           const snippet = query.trim() ? noteHitSnippet(note.text, query) : null;
           return (
-            <article key={note.id} className={`note-list-row${flashId === note.id ? " flash" : ""}`} {...cardProps(note)}>
-              <div className="note-list-main">
+            <article key={note.id} className={`note-list-row say${note.mine ? " mine" : ""}${flashId === note.id ? " flash" : ""}`} {...cardProps(note)}>
+              <Character member={note.member} />
+              <div className="note-list-main say-text">
                 {preview.title ? <h3 className="note-list-title"><Hl text={preview.title} query={query} /></h3> : null}
                 {preview.body ? (
                   <p className={preview.title ? "note-list-excerpt" : "note-list-title"}><Hl text={preview.body} query={query} /></p>
@@ -990,7 +1022,7 @@ export default function NotesBoard(props: {
             type="search"
             value={query}
             onChange={(e) => handleQueryChange(e.target.value)}
-            placeholder="搜尋筆記標題或內文…（按 / 快速搜尋）"
+            placeholder="搜尋筆記標題或內文"
             aria-label="搜尋筆記"
             enterKeyHint="search"
           />
@@ -1112,17 +1144,6 @@ export default function NotesBoard(props: {
             </button>
           </div>
 
-          <span className="notes-toolbar-sep desk-only" aria-hidden="true" />
-          <button
-            type="button"
-            className="notes-add-btn desk-only"
-            onClick={openNew}
-            disabled={props.archived}
-            aria-label={props.archived ? "新增筆記（已封存的筆記裡不能新增）" : "新增筆記（快捷鍵 N）"}
-            title={props.archived ? "已封存的筆記裡不能新增" : "新增筆記（N）"}
-          >
-            <IconPlus />
-          </button>
         </div>
       </div>
 
@@ -1148,7 +1169,7 @@ export default function NotesBoard(props: {
           ) : (
             <>
               還沒有筆記。<br />
-              點「＋」直接寫（打字會自動儲存），或在群組打「/筆記 內容」。
+              點「寫一則」直接寫（打字會自動儲存），或在群組打「/筆記 內容」。
             </>
           )}
         </div>
@@ -1196,13 +1217,6 @@ export default function NotesBoard(props: {
       ) : (
         renderCollection(visibleNotes)
       )}
-
-      {/* 手機右下懸浮「＋」（在底部導覽列上方，拇指搆得到）＝手機唯一的新增鈕（工具列那顆只在桌機出現）；已封存時不顯示 */}
-      {!props.archived ? (
-        <button type="button" className="fab notes-fab mobile-only" onClick={openNew} aria-label="新增筆記">
-          <IconPlus />
-        </button>
-      ) : null}
 
       {/* 新增筆記先選分類（畫面置中）：選好才開筆記畫面；Esc／點遮罩／× 取消，不建任何筆記 */}
       {picking ? (
