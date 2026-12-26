@@ -24,6 +24,7 @@ export const IconCalendar = solid(<path fillRule="evenodd" d="M7 1.500a1.5 1.5 0
 export const IconNote = solid(<path fillRule="evenodd" d="M12 2.500c5.8 0 10 3.7 10 8.500s-4.2 8.5-10 8.500c-.9 0-1.7-.1-2.5-.2L5 21.900c-.9.5-1.7-.1-1.6-1l.4-3.700C2.7 15.5 2 13.4 2 11c0-4.8 4.2-8.5 10-8.500ZM7 8v2.200h10V8Zm0 4.300v2.200h6.500v-2.200Z" />);
 export const IconMoney = solid(<path fillRule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm-1.1 3.800v1.300C9 7.5 8 8.6 8 10c0 3.3 5.2 2.4 5.2 4 0 .6-.6.9-1.4.9-1 0-1.9-.4-2.6-1.100l-1.5 1.700c.8.8 1.9 1.3 3.2 1.500v1.300h2.200v-1.300c1.9-.3 3-1.5 3-3 0-3.5-5.3-2.6-5.3-4.1 0-.5.5-.8 1.3-.8.8 0 1.6.3 2.2.8l1.3-1.800a5 5 0 0 0-2.5-1.100V5.800Z" />);
 export const IconToolbox = solid(<><path fillRule="evenodd" d="M9.5 3h5A2.5 2.5 0 0 1 17 5.500V7h1.500A3.5 3.5 0 0 1 22 10.500V12H2v-1.500A3.5 3.5 0 0 1 5.5 7H7V5.500A2.5 2.5 0 0 1 9.5 3Zm0 2.200V7h5V5.200Z" /><path d="M2 14h7v2h6v-2h7v3.500a3.5 3.5 0 0 1-3.5 3.500h-13A3.5 3.5 0 0 1 2 17.500Z" /></>);
+export const IconDev = solid(<path fillRule="evenodd" d="M6 3h12a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4Zm.2 6.300L8.9 12l-2.700 2.700 1.600 1.600L12.100 12 7.800 7.700ZM12.500 14.200v2.200h5v-2.200Z" />);
 export const IconPlus = svg(<path d="M12 5v14M5 12h14" strokeWidth="3" />);
 export const IconEdit = svg(<><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></>);
 export const IconChevron = svg(<path d="M9 5l7 7-7 7" />);

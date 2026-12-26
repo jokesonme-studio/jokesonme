@@ -6,11 +6,11 @@ import { usePathname } from "next/navigation";
 import { Suspense, use } from "react";
 import { CaptureButton } from "@/components/capture";
 import { Character, Figure } from "@/components/character";
-import { IconCalendar, IconHome, IconMic, IconMoney, IconNote, IconPlus, IconToolbox } from "@/components/icons";
+import { IconCalendar, IconDev, IconHome, IconMic, IconMoney, IconNote, IconPlus, IconToolbox } from "@/components/icons";
 import type { Role } from "@/lib/auth/access";
 import { canCapture, PHONE_SECTIONS, sectionOf, sectionsFor, type Section, type SectionKey } from "@/lib/sections";
 
-const ICONS: Record<SectionKey, typeof IconHome> = { home: IconHome, shows: IconMic, calendar: IconCalendar, notes: IconNote, money: IconMoney, tools: IconToolbox };
+const ICONS: Record<SectionKey, typeof IconHome> = { home: IconHome, shows: IconMic, calendar: IconCalendar, notes: IconNote, money: IconMoney, dev: IconDev, tools: IconToolbox };
 
 function Count({ count, label }: { count: Promise<number>; label: string }) {
   const n = use(count);
@@ -32,6 +32,7 @@ export default function MainNav({ role, name, member, count, pending }: { role: 
       </Link>
     );
   };
+  const lower = (s: Section) => s.key === "dev" || s.key === "tools"; // 左側欄下方
   const phone = PHONE_SECTIONS.flatMap((k) => sections.filter((s) => s.key === k));
   const account = (className: string) => (
     <Link href="/me" className={`${className}${path === "/me" ? " on" : ""}`} aria-label={`${name}的帳號`} aria-current={path === "/me" ? "page" : undefined}>
@@ -50,10 +51,10 @@ export default function MainNav({ role, name, member, count, pending }: { role: 
         ) : <>{sections.map((s) => link(s))}{account("tab-who")}</>}
       </nav>
       <nav className="side desk-only" aria-label="主要導覽">
-        {sections.filter((s) => s.key !== "tools").map((s) => link(s, true))}
+        {sections.filter((s) => !lower(s)).map((s) => link(s, true))}
         <span className="side-gap" />
         {capture ? <CaptureButton className="side-capture"><Figure shape="jelly" tone="orange" mood="laugh" />記一筆<kbd aria-label="快速鍵 N">N</kbd></CaptureButton> : null}
-        {sections.filter((s) => s.key === "tools").map((s) => link(s))}
+        {sections.filter(lower).map((s) => link(s))}
         {account("nav-who")}
       </nav>
     </>

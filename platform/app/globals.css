@@ -8,7 +8,8 @@
   --ink: #17130F; --ink-2: #675C55; --white: #FFFFFF; --cream-2: #E9DAD2; --line: #E3D5CD;
   --orange-soft: #FFD3BF; --blue-soft: #C9D4FF; --blue-line: #5B7BFF; --blue-fill: #7B95FF;
   --on-warm-2: #3E2414; --on-cool-2: #EEF1FF;
-  --veil: color-mix(in srgb, var(--indigo) 72%, transparent);
+  /* 彈窗後面的遮罩：不帶顏色，而且把後面的色塊一起褪色，才不會跟彈窗搶（Jesse 2026-12-26） */
+  --veil: color-mix(in srgb, var(--ink) 56%, transparent); --veil-fade: saturate(.25);
   /* 跟著底色走的三個變數：次要文字、嵌在裡面的小塊與輸入框、分隔線。換底色的容器負責改寫，裡面的東西不用管自己在哪。 */
   --dim: var(--ink-2); --inset: var(--white); --rule: var(--line);
   /* 字級：導覽 13／次要 14／內文 16／標題 20／頁名 34、44，其餘是展示用大字 */
@@ -215,7 +216,7 @@ section .card:last-child, .panel .card:last-child, .more-shows .card:last-child 
 @media (min-width: 1000px) { .mobile-only { display: none !important; } }
 
 /* 表單與底部面板 */
-.sheet-backdrop { position: fixed; inset: 0; background: var(--veil); z-index: 40; display: flex; align-items: flex-end; justify-content: center; }
+.sheet-backdrop { position: fixed; inset: 0; background: var(--veil); -webkit-backdrop-filter: var(--veil-fade); backdrop-filter: var(--veil-fade); z-index: 40; display: flex; align-items: flex-end; justify-content: center; }
 .sheet { background: var(--cream); color: var(--ink); --dim: var(--ink-2); width: 100%; max-width: 640px; border-radius: 34px 34px 0 0; padding: 26px 20px calc(24px + env(safe-area-inset-bottom)); max-height: 92dvh; overflow-y: auto; --inset: var(--white); --rule: var(--line); }
 @media (min-width: 1000px) { .sheet-backdrop { align-items: center; } .sheet { border-radius: 40px; padding: 34px; } }
 .sheet h2 { font-size: var(--fs-heading); font-weight: 900; line-height: 1.35; margin: 0 0 16px; }
@@ -1102,7 +1103,7 @@ html:has(.keep-sheet), body:has(.keep-sheet) { overflow: hidden; }
 .notes-reset:hover { background: var(--ink-2); }
 
 .notes-filter-anchor { position: relative; display: inline-flex; }
-.nf-backdrop { position: fixed; inset: 0; z-index: 40; background: var(--veil); }
+.nf-backdrop { position: fixed; inset: 0; z-index: 40; background: var(--veil); -webkit-backdrop-filter: var(--veil-fade); backdrop-filter: var(--veil-fade); }
 .nf-menu { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 82dvh; overflow-y: auto; overscroll-behavior: contain; background: var(--cream); border-radius: 24px 24px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
 .nf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .nf-head h2 { margin: 0; font-size: var(--fs-heading); font-weight: 700; }
@@ -1131,7 +1132,7 @@ html:has(.keep-sheet), body:has(.keep-sheet) { overflow: hidden; }
 
 @media (max-width: 999.98px) { html:has(.nf-menu), body:has(.nf-menu) { overflow: hidden; } }
 @media (min-width: 1000px) {
-  .nf-backdrop { background: transparent; }
+  .nf-backdrop { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .nf-menu { position: absolute; left: auto; right: 0; bottom: auto; top: calc(100% + 8px); width: 340px; max-height: min(70vh, 560px); border-radius: 20px; padding: 14px; background: var(--blue-soft); --dim: var(--ink); --rule: var(--blue-fill); }
   .nf-head { padding: 4px 6px 0 10px; margin-bottom: 4px; }
   .nf-head h2 { font-size: var(--fs-small); color: var(--dim); }
@@ -1206,7 +1207,7 @@ html:has(.keep-sheet), body:has(.keep-sheet) { overflow: hidden; }
 .nf-more-years em { margin-left: auto; font-style: normal; font-weight: 500; color: var(--dim); }
 .nf-more-chev { flex: none; width: 14px; height: 14px; color: var(--ink); }
 /* 「其他年份」彈窗：手機全螢幕、桌機置中 modal；疊在篩選清單上面。 */
-.oy-backdrop { position: fixed; inset: 0; z-index: 50; background: var(--veil); }
+.oy-backdrop { position: fixed; inset: 0; z-index: 50; background: var(--veil); -webkit-backdrop-filter: var(--veil-fade); backdrop-filter: var(--veil-fade); }
 .oy-modal { position: fixed; inset: 0; z-index: 51; display: flex; flex-direction: column; background: var(--cream); padding: calc(10px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom)); }
 .oy-head { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; margin-bottom: 8px; }
 .oy-head h2 { margin: 0; text-align: center; font-size: var(--fs-heading); font-weight: 700; }
@@ -1402,7 +1403,7 @@ body:has(.keep-sheet) .notes-toast-region { bottom: calc(68px + env(safe-area-in
 
 /* 分類視窗（筆記畫面左下角分類 icon、按「＋」新增先選分類）：手機桌機一律畫面正中央、四周留白、內部捲動；
    疊在筆記畫面上，「其他年份」彈窗再疊在它上面 */
-.keep-cat-backdrop { position: fixed; inset: 0; z-index: 55; background: var(--veil); }
+.keep-cat-backdrop { position: fixed; inset: 0; z-index: 55; background: var(--veil); -webkit-backdrop-filter: var(--veil-fade); backdrop-filter: var(--veil-fade); }
 .keep-cat { position: fixed; left: 50%; top: 50%; z-index: 56; width: min(440px, calc(100vw - 32px)); max-height: min(80dvh, 560px); transform: translate(-50%, -50%); overflow-y: auto; overscroll-behavior: contain; background: var(--cream); border-radius: 34px; padding: 22px; animation: keep-cat-in .16s ease-out; }
 @keyframes keep-cat-in { from { opacity: 0; scale: .96; } }
 @media (prefers-reduced-motion: reduce) { .keep-cat { animation: none; } }
@@ -1410,7 +1411,7 @@ html:has(.keep-cat), body:has(.keep-cat) { overflow: hidden; }
 .keep-cat .nform-shows { max-height: none; overflow: visible; }
 .keep-cat .nf-row { min-height: 48px; }
 @media (min-width: 1000px) {
-  .keep-backdrop { align-items: center; padding: 32px 24px; background: var(--veil); }
+  .keep-backdrop { align-items: center; padding: 32px 24px; background: var(--veil); -webkit-backdrop-filter: var(--veil-fade); backdrop-filter: var(--veil-fade); }
   .keep-sheet { max-width: 720px; height: auto; max-height: min(100%, 780px); border-radius: 40px; background: var(--white); --inset: var(--cream); --rule: var(--cream); overflow: hidden; }
   .keep-top { padding: 8px 10px 4px; }
   .keep-scroll { padding: 8px 28px 24px; min-height: 160px; }

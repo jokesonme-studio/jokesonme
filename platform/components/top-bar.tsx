@@ -18,7 +18,7 @@ export default function TopBar({ title, back, sub, actions, section, path }: {
       {section || actions ? (
         <div className="topbar-actions">
           {section ? (
-            <nav className="seg-tabs" aria-label="切換頁面">
+            <nav className={`seg-tabs${section === "tools" ? " mobile-only" : ""}`} aria-label="切換頁面">
               {SWITCHES[section].map((o) => <Link key={o.href} href={o.href} className={o.href === path ? "on" : undefined} aria-current={o.href === path ? "page" : undefined}>{o.label}</Link>)}
             </nav>
           ) : null}
