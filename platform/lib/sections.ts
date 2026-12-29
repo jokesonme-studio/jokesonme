@@ -1,14 +1,15 @@
-// 七個主要入口與它們底下的頁面（spec workspace-grouping「Seven main sections」）。導覽、頁首切換與「目前在哪一區」都讀這裡。
+// 八個主要入口與它們底下的頁面（spec workspace-grouping「Main sections」）。導覽、頁首切換與「目前在哪一區」都讀這裡。
 import type { Role } from "./auth/access.ts";
 
-export type SectionKey = "home" | "shows" | "calendar" | "notes" | "money" | "dev" | "tools";
+export type SectionKey = "home" | "todos" | "shows" | "calendar" | "notes" | "money" | "dev" | "tools";
 export type Section = { key: SectionKey; label: string; href: string; paths: readonly string[] };
 
-/** 手機底部放得下的四個，照這個順序；演出與工具在首頁右上角。錢是大家最常看的，一定要在這裡（Jesse 2026-12-26）。 */
+/** 手機底部放得下的四個，照這個順序；演出與工具在首頁右上角，待辦從首頁「輪到你」進去。錢是大家最常看的，一定要在這裡（Jesse 2026-12-26）。 */
 export const PHONE_SECTIONS: readonly SectionKey[] = ["home", "calendar", "money", "notes"];
 
 export const SECTIONS: readonly Section[] = [
-  { key: "home", label: "首頁", href: "/home", paths: ["/home", "/todos"] },
+  { key: "home", label: "首頁", href: "/home", paths: ["/home"] },
+  { key: "todos", label: "待辦", href: "/todos", paths: ["/todos"] },
   { key: "shows", label: "演出", href: "/shows", paths: ["/shows", "/deals"] },
   { key: "money", label: "錢", href: "/finance", paths: ["/finance"] },
   { key: "calendar", label: "行程", href: "/calendar", paths: ["/calendar", "/youtube-schedule"] },
