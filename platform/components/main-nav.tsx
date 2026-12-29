@@ -6,11 +6,11 @@ import { usePathname } from "next/navigation";
 import { Suspense, use } from "react";
 import { CaptureButton } from "@/components/capture";
 import { Character, Figure } from "@/components/character";
-import { IconCalendar, IconDev, IconHome, IconMic, IconMoney, IconNote, IconPlus, IconToolbox } from "@/components/icons";
+import { IconCalendar, IconDev, IconHome, IconMic, IconMoney, IconNote, IconPlus, IconTodo, IconToolbox } from "@/components/icons";
 import type { Role } from "@/lib/auth/access";
 import { canCapture, PHONE_SECTIONS, sectionOf, sectionsFor, type Section, type SectionKey } from "@/lib/sections";
 
-const ICONS: Record<SectionKey, typeof IconHome> = { home: IconHome, shows: IconMic, calendar: IconCalendar, notes: IconNote, money: IconMoney, dev: IconDev, tools: IconToolbox };
+const ICONS: Record<SectionKey, typeof IconHome> = { home: IconHome, todos: IconTodo, shows: IconMic, calendar: IconCalendar, notes: IconNote, money: IconMoney, dev: IconDev, tools: IconToolbox };
 
 function Count({ count, label }: { count: Promise<number>; label: string }) {
   const n = use(count);
@@ -24,8 +24,10 @@ export default function MainNav({ role, name, member, count, pending }: { role: 
   const capture = canCapture(role);
   const link = (s: Section, badge = false) => {
     const Icon = ICONS[s.key];
+    // 手機底部沒有待辦，它是從首頁進去的，所以在待辦頁時亮首頁
+    const on = here === s.key || (!badge && here === "todos" && s.key === "home");
     return (
-      <Link key={s.key} href={s.href} className={here === s.key ? "on" : undefined} aria-current={here === s.key ? "page" : undefined}>
+      <Link key={s.key} href={s.href} className={on ? "on" : undefined} aria-current={on ? "page" : undefined}>
         <Icon />{s.label}
         {badge && s.key === "home" ? <Suspense fallback={null}><Count count={count} label="件輪到你" /></Suspense> : null}
         {s.key === "money" ? <Suspense fallback={null}><Count count={pending} label="筆 Oen 等核准" /></Suspense> : null}

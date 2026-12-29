@@ -18,7 +18,7 @@ function q(params: Record<string, string | undefined>): string {
   return s ? `/todos?${s}` : "/todos";
 }
 
-// 待辦：從首頁「輪到你」進來；數字只在切換上出現一次（spec todo-board）。
+// 待辦：電腦在左側欄；手機從首頁「輪到你」進來，所以只有手機有返回首頁。數字只在切換上出現一次（spec todo-board）。
 export default async function TodosPage({ searchParams }: PageProps<"/todos">) {
   const sp = await searchParams;
   const filter: Filter = sp.f === "all" || sp.f === "unclaimed" ? sp.f : "mine";
@@ -45,7 +45,7 @@ export default async function TodosPage({ searchParams }: PageProps<"/todos">) {
 
   return (
     <main className="page">
-      <TopBar title="待辦" back={{ href: "/home", label: "首頁" }} actions={<AddButton label="新增待辦" href={q({ f: filter === "mine" ? undefined : filter, new: "1" })} inPage />} />
+      <TopBar title="待辦" back={{ href: "/home", label: "首頁", mobileOnly: true }} actions={<AddButton label="新增待辦" href={q({ f: filter === "mine" ? undefined : filter, new: "1" })} inPage />} />
       <nav className="seg-tabs" aria-label="篩選待辦">
         <Link className={filter === "mine" ? "on" : ""} href={q({ done: doneParam })}>我的 <span className="count">{counts.mine}</span></Link>
         <Link className={filter === "all" ? "on" : ""} href={q({ f: "all", done: doneParam })}>全部 <span className="count">{counts.all}</span></Link>
